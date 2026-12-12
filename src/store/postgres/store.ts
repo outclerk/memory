@@ -7,6 +7,7 @@ import {
 import { MemoryError } from '../../error.ts';
 import type { ForgetTarget, Store } from '../contract.ts';
 import { assertSchema, claimEmbedder, migrate } from './migrate.ts';
+import { createReembed } from './reembed.ts';
 import { type MemoryRow, memoryColumns, toMemory, validAt } from './rows.ts';
 import { TABLES } from './schema.ts';
 import {
@@ -55,7 +56,8 @@ export async function openPostgresStore(
   }
 }
 
-function createPostgresStore(sql: Sql, type: VectorType): Store {
+function createPostgresStore(sql: Sql, initialType: VectorType): Store {
+  let type = initialType;
   const memories = sql(TABLES.memories);
   const columns = memoryColumns(sql);
   let closed = false;
@@ -121,6 +123,9 @@ function createPostgresStore(sql: Sql, type: VectorType): Store {
         delete from ${memories} where ${forgetWhere(sql, target)}`;
       return result.count;
     },
+    reembed: createReembed(sql, (next) => {
+      type = next;
+    }),
     async close() {
       if (closed) return;
       closed = true;

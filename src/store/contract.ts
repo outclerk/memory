@@ -36,6 +36,36 @@ export type StoreWriter = {
   invalidate(change: Invalidation): Promise<void>;
 };
 
+export type ReembedTarget = {
+  readonly embedderId: string;
+  readonly dims: number;
+};
+
+export type PendingText = { readonly id: string; readonly text: string };
+
+export type ReembeddedVector = {
+  readonly id: string;
+  readonly embedding: readonly number[];
+};
+
+/**
+ * Moving every memory to a new embedder while the store stays in use. New
+ * vectors fill a second set beside the old; search keeps using the old set
+ * until `finish` swaps them in one step.
+ */
+export type StoreReembed = {
+  /** Starts, or resumes the same move. Refuses a different target. */
+  begin(target: ReembedTarget): Promise<void>;
+  /** Memories with no new vector yet, oldest first. */
+  pending(limit: number): Promise<PendingText[]>;
+  fill(vectors: readonly ReembeddedVector[]): Promise<void>;
+  /**
+   * Swaps in the new vectors when none are missing. False when some still
+   * are: memories written during the move. Fill those, then finish again.
+   */
+  finish(): Promise<boolean>;
+};
+
 /**
  * Where memories live. The in-memory store and the Postgres store both
  * implement this, so the same tests can hold them to the same rules.
@@ -55,5 +85,6 @@ export type Store = {
   versions(id: string): Promise<Memory[]>;
   /** Hard delete. Returns how many versions were removed. */
   forget(target: ForgetTarget): Promise<number>;
+  readonly reembed: StoreReembed;
   close(): Promise<void>;
 };

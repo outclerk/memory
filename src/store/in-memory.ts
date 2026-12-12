@@ -4,15 +4,24 @@ import { isValidAt, type Memory, versionChain } from '../memory.ts';
 import type {
   ForgetTarget,
   Invalidation,
+  ReembedTarget,
   Store,
   StoredMemory,
+  StoreReembed,
   StoreWriter,
 } from './contract.ts';
 import { createScopeLock } from './scope-lock.ts';
 
+type Move = {
+  readonly target: ReembedTarget;
+  readonly vectors: ReadonlyMap<string, readonly number[]>;
+};
+
 type State = {
+  readonly dims: number;
   readonly memories: ReadonlyMap<string, StoredMemory>;
   readonly operations: ReadonlySet<string>;
+  readonly move?: Move;
 };
 
 type Draft = {
@@ -27,7 +36,7 @@ const toMemory = ({ embedding: _, ...memory }: StoredMemory): Memory => memory;
  * Postgres store; nothing survives a restart.
  */
 export function createInMemoryStore({ dims }: { dims: number }): Store {
-  let state: State = { memories: new Map(), operations: new Set() };
+  let state: State = { dims, memories: new Map(), operations: new Set() };
   let closed = false;
   const lock = createScopeLock();
   const ensureOpen = () => {
@@ -42,7 +51,7 @@ export function createInMemoryStore({ dims }: { dims: number }): Store {
     async write(scope, work) {
       ensureOpen();
       return lock(scope, async () => {
-        const draft = createDraft(scope, dims, () => state);
+        const draft = createDraft(scope, () => state);
         const result = await work(draft.writer);
         state = draft.commit(state);
         return result;
@@ -50,7 +59,7 @@ export function createInMemoryStore({ dims }: { dims: number }): Store {
     },
     async search({ scope, embedding, limit, asOf }) {
       ensureOpen();
-      assertDims(embedding, dims);
+      assertDims(embedding, state.dims);
       return inScope(scope, asOf)
         .map((m) => ({
           memory: toMemory(m),
@@ -81,8 +90,78 @@ export function createInMemoryStore({ dims }: { dims: number }): Store {
       state = { ...state, memories };
       return doomed.size;
     },
+    reembed: createReembed(
+      () => {
+        ensureOpen();
+        return state;
+      },
+      (next) => {
+        state = next;
+      },
+    ),
     async close() {
       closed = true;
+    },
+  };
+}
+
+function createReembed(
+  read: () => State,
+  replace: (next: State) => void,
+): StoreReembed {
+  const currentMove = (): Move => {
+    const { move } = read();
+    if (!move) throw new MemoryError('conflict', 'No reembed in progress.');
+    return move;
+  };
+  return {
+    async begin(target) {
+      const { move } = read();
+      if (!move) {
+        replace({ ...read(), move: { target, vectors: new Map() } });
+        return;
+      }
+      if (
+        move.target.embedderId !== target.embedderId ||
+        move.target.dims !== target.dims
+      ) {
+        throw new MemoryError(
+          'conflict',
+          `A reembed to ${move.target.embedderId} is already in progress.`,
+        );
+      }
+    },
+    async pending(limit) {
+      const { vectors } = currentMove();
+      return [...read().memories.values()]
+        .filter((m) => !vectors.has(m.id))
+        .slice(0, limit)
+        .map(({ id, text }) => ({ id, text }));
+    },
+    async fill(filled) {
+      const move = currentMove();
+      for (const { embedding } of filled)
+        assertDims(embedding, move.target.dims);
+      const known = filled.filter(({ id }) => read().memories.has(id));
+      const vectors = new Map([
+        ...move.vectors,
+        ...known.map(({ id, embedding }) => [id, embedding] as const),
+      ]);
+      replace({ ...read(), move: { ...move, vectors } });
+    },
+    async finish() {
+      const { target, vectors } = currentMove();
+      const state = read();
+      const missing = [...state.memories.keys()].some((id) => !vectors.has(id));
+      if (missing) return false;
+      const memories = new Map(
+        [...state.memories].map(([id, m]) => [
+          id,
+          Object.freeze({ ...m, embedding: vectors.get(id) ?? m.embedding }),
+        ]),
+      );
+      replace({ dims: target.dims, memories, operations: state.operations });
+      return true;
     },
   };
 }
@@ -101,7 +180,7 @@ function forgetIds(
 }
 
 /** Collects one write's changes apart from the store, to apply all or none. */
-function createDraft(scope: string, dims: number, current: () => State): Draft {
+function createDraft(scope: string, current: () => State): Draft {
   const changed = new Map<string, StoredMemory>();
   const operations = new Set<string>();
   const lookup = (id: string) => changed.get(id) ?? current().memories.get(id);
@@ -122,7 +201,7 @@ function createDraft(scope: string, dims: number, current: () => State): Draft {
           `Memory ${memory.id} is in scope "${memory.scope}", not "${scope}".`,
         );
       }
-      assertDims(memory.embedding, dims);
+      assertDims(memory.embedding, current().dims);
       if (lookup(memory.id)) {
         throw new MemoryError(
           'conflict',
@@ -152,6 +231,7 @@ function createDraft(scope: string, dims: number, current: () => State): Draft {
   return {
     writer,
     commit: (state) => ({
+      ...state,
       memories: new Map([...state.memories, ...changed]),
       operations: new Set([...state.operations, ...operations]),
     }),
