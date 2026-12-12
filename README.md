@@ -94,8 +94,10 @@ const memory = createMemory({
 | Call | Does |
 | --- | --- |
 | `capture({ scope, session, operationId, turns })` | Extracts and commits memories from a conversation. |
-| `save({ scope, session, operationId, text })` | Keeps one memory, word for word. |
+| `save({ scope, session, operationId, text, kind, pinned? })` | Keeps one memory, word for word. |
 | `rewrite({ id, text, session, operationId })` | Replaces a memory; the old version stays in history. |
+| `pin({ id, pinned, session, operationId })` | Pins or unpins a memory, as a new version. |
+| `pinned(scope)` | The scope's pinned memories, for every prompt. |
 | `recall({ scope, query, limit?, asOf?, prefer? })` | The valid memories closest in meaning. `asOf` reads the past. |
 | `history(id)` | Every version of a memory, oldest first. |
 | `forget({ id } \| { session } \| { scope })` | Hard delete, every version. |
@@ -107,6 +109,13 @@ changes nothing. Writes to one scope never interleave, across processes.
 
 `scope` means nothing to the library. Build it from whatever your app shares
 memory by: a user, a team, an agent role.
+
+A memory is a `fact` (what is true: "The project uses yarn.") or a `lesson`
+(what to do: "When scraping example.com, use the browser."). `capture`
+picks the kind. Apart from its kind, a memory can be `pinned`: meant for
+every prompt rather than recalled by meaning. Only `save` and `pin` pin;
+a scope's pinned text is capped at `pinnedBudgetChars` (default 2,000), and
+a pin past it fails with `over_budget`.
 
 ### Examples
 
@@ -131,6 +140,7 @@ const saved = await memory.save({
   session: 'chat-7',
   operationId: 'chat-7:save-1',
   text: 'Prefers replies in Portuguese.',
+  kind: 'fact',
 });
 const [fact] = saved.added;
 

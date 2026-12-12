@@ -58,7 +58,7 @@ const buildRun: Turn[] = [
 describe('capture', () => {
   it('shows tool calls to the extractor and keeps what it learns from them', async () => {
     const extractor = scriptedExtractor(() => ({
-      add: [{ text: 'Tests need REDIS_URL set.', turns: [1, 2] }],
+      add: [{ text: 'Tests need REDIS_URL set.', kind: 'fact', turns: [1, 2] }],
       invalidate: [],
     }));
     const { store, context } = setup(extractor);
@@ -85,7 +85,7 @@ describe('capture', () => {
 
   it('does nothing on a retry: no model call, no change', async () => {
     const extractor = scriptedExtractor(() => ({
-      add: [{ text: 'Tests need REDIS_URL set.', turns: [1, 1] }],
+      add: [{ text: 'Tests need REDIS_URL set.', kind: 'fact', turns: [1, 1] }],
       invalidate: [],
     }));
     const { store, context } = setup(extractor);
@@ -108,7 +108,13 @@ describe('capture', () => {
       })),
     ];
     const extractor = scriptedExtractor(() => ({
-      add: [{ text: 'Upgrades run one package at a time.', turns: [0, 3] }],
+      add: [
+        {
+          text: 'Upgrades run one package at a time.',
+          kind: 'lesson',
+          turns: [0, 3],
+        },
+      ],
       invalidate: [],
     }));
     const { context } = setup(extractor, 4);
@@ -122,6 +128,7 @@ describe('capture', () => {
       'step 9',
     ]);
     expect(result.added[0]?.source.turns).toEqual([0, 9]);
+    expect(result.added[0]).toMatchObject({ kind: 'lesson', pinned: false });
   });
 
   it('replaces a fact that changed, and keeps the old version in history', async () => {
@@ -129,6 +136,7 @@ describe('capture', () => {
       add: [
         {
           text: 'Tests run with yarn test:run.',
+          kind: 'fact',
           turns: [1, 1],
           supersedes: known[0]?.id ?? 'missing',
         },
@@ -141,6 +149,8 @@ describe('capture', () => {
       session: 'run-0',
       operationId: 'run-0:save',
       text: 'Tests run with yarn test.',
+      kind: 'fact',
+      pinned: true,
     });
     const old = saved.added[0];
 
@@ -154,6 +164,8 @@ describe('capture', () => {
 
     const [current] = result.added;
     expect(current?.supersedes).toBe(old?.id);
+    // A pinned fact that changes stays pinned: capture never pins or unpins.
+    expect(current?.pinned).toBe(true);
     const versions = await store.versions(current?.id ?? '');
     expect(versions.map((m) => m.text)).toEqual([
       'Tests run with yarn test.',
@@ -164,7 +176,13 @@ describe('capture', () => {
 
   it('reports what the extractor proposed and the library refused', async () => {
     const extractor = scriptedExtractor(() => ({
-      add: [{ text: 'From a turn that does not exist.', turns: [0, 99] }],
+      add: [
+        {
+          text: 'From a turn that does not exist.',
+          kind: 'fact',
+          turns: [0, 99],
+        },
+      ],
       invalidate: [],
     }));
     const { context } = setup(extractor);

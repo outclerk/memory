@@ -78,6 +78,8 @@ function toRow(memory: StoredMemory) {
     id: memory.id,
     scope: memory.scope,
     text: memory.text,
+    kind: memory.kind,
+    pinned: memory.pinned,
     source_by: memory.source.by,
     source_session: memory.source.session,
     source_operation_id: memory.source.operationId,

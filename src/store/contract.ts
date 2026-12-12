@@ -80,6 +80,8 @@ export type Store = {
   search(query: SearchQuery): Promise<ScoredMemory[]>;
   /** Memories valid at `asOf` (default now), oldest first. */
   valid(scope: string, asOf?: Date): Promise<Memory[]>;
+  /** Valid pinned memories, oldest first. */
+  pinned(scope: string): Promise<Memory[]>;
   get(id: string): Promise<Memory | undefined>;
   /** Every version of the memory `id` belongs to, oldest first. */
   versions(id: string): Promise<Memory[]>;

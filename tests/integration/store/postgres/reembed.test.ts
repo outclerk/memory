@@ -27,6 +27,8 @@ const stored = (id: string): StoredMemory => ({
   id,
   scope: 'engineer',
   text: `memory ${id}`,
+  kind: 'fact',
+  pinned: false,
   source: { by: 'direct', session: 's', operationId: `op-${id}` },
   validFrom: new Date('2026-01-01'),
   embedding: unit(OLD_DIMS),

@@ -73,8 +73,10 @@ export async function capture(
     session: input.session,
     operationId: input.operationId,
     by: 'extraction',
+    // No pin: capture never pins, and a new version keeps the old one's.
     add: extraction.add.map((a) => ({
       text: a.text,
+      kind: a.kind,
       turns: toCallerTurns(a.turns, kept),
       ...(a.supersedes ? { supersedes: a.supersedes } : {}),
     })),

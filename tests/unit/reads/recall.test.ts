@@ -20,6 +20,8 @@ const memory = (
   id,
   scope: 'engineer',
   text: `memory ${id}`,
+  kind: 'fact',
+  pinned: false,
   source: { by: 'direct', session: 's', operationId: `op-${id}` },
   validFrom: JAN,
   embedding,

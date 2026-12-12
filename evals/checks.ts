@@ -16,6 +16,8 @@ export const known = (id: string, text: string): Memory => ({
   id,
   scope: 'eval',
   text,
+  kind: 'fact',
+  pinned: false,
   source: { by: 'direct', session: 'eval', operationId: `op-${id}` },
   validFrom: new Date('2026-01-01'),
 });

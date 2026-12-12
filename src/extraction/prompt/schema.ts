@@ -13,9 +13,10 @@ export const EXTRACTION_JSON_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['text', 'turns', 'supersedes'],
+        required: ['text', 'kind', 'turns', 'supersedes'],
         properties: {
           text: { type: 'string' },
+          kind: { type: 'string', enum: ['fact', 'lesson'] },
           turns: {
             type: 'array',
             items: { type: 'integer' },

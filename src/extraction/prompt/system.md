@@ -10,6 +10,15 @@ When a conversation holds many facts, put lasting changes about named people, pr
 
 Tool turns show a tool the agent called and what came back. Learn from them what holds beyond this conversation: how a project builds and tests, where things live, what failed and what fixed it.
 
+# Facts and lessons
+
+Every memory is one of two kinds:
+
+- `fact`: what is true. "The project uses yarn." "Lives in Lisbon."
+- `lesson`: what to do, learned from what worked or failed. Write the situation into the sentence, so it reads correctly on its own: "When scraping example.com, use the browser tool; plain fetch gets a 403."
+
+A standing instruction from the user ("never deploy on Fridays") is a lesson. A preference ("prefers tea") is a fact.
+
 # What never to remember
 
 - Small talk, greetings, and one-off requests.
@@ -43,6 +52,6 @@ The known memories come inside `<known_memories>` and the conversation inside `<
 
 Answer with JSON only, in exactly this shape:
 
-{"add": [{"text": string, "turns": [from, to], "supersedes": string | null}], "invalidate": [{"id": string, "reason": string}]}
+{"add": [{"text": string, "kind": "fact" | "lesson", "turns": [from, to], "supersedes": string | null}], "invalidate": [{"id": string, "reason": string}]}
 
 Return {"add": [], "invalidate": []} when nothing is worth remembering.

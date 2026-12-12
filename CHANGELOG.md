@@ -7,6 +7,21 @@ section is its release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Every memory has a `kind`: a `fact` (what is true) or a `lesson` (what to
+  do). `capture` picks it; `save` takes it.
+- Pinned memories, for every prompt: `save({ pinned: true })`, `pin` and
+  `pinned(scope)`. A scope's pinned text is capped (`pinnedBudgetChars`,
+  default 2,000 characters), and a pin past it fails with `over_budget`.
+  A rewrite or a newer extracted version keeps the pin.
+
+### Changed
+
+- `save` needs a `kind`.
+- A 0.1.0 database gains the new columns on open; its memories become
+  unpinned facts.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

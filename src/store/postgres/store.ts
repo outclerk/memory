@@ -136,6 +136,13 @@ function createPostgresStore(sql: Sql, initialType: VectorType): Store {
       );
       return rows.map(toMemory);
     },
+    async pinned(scope) {
+      ensureOpen();
+      const rows = await select(
+        sql`scope = ${scope} and pinned and invalid_at is null`,
+      );
+      return rows.map(toMemory);
+    },
     async get(id) {
       ensureOpen();
       const [row] = await select(sql`id = ${id}`);

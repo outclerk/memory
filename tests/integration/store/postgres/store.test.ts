@@ -58,6 +58,8 @@ describe('filtered search', () => {
     id: `${scope}-${i}`,
     scope,
     text: `memory ${i}`,
+    kind: 'fact',
+    pinned: false,
     source: { by: 'direct', session: 's', operationId: `op-${scope}-${i}` },
     validFrom: new Date('2026-01-01T00:00:00Z'),
     embedding: nearQuery(i, spread),

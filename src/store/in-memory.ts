@@ -72,6 +72,12 @@ export function createInMemoryStore({ dims }: { dims: number }): Store {
       ensureOpen();
       return inScope(scope, asOf).map(toMemory);
     },
+    async pinned(scope) {
+      ensureOpen();
+      return inScope(scope)
+        .filter((m) => m.pinned)
+        .map(toMemory);
+    },
     async get(id) {
       ensureOpen();
       const found = state.memories.get(id);

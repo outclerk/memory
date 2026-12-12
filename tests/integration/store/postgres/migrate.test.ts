@@ -100,6 +100,24 @@ describe('migrate', () => {
     expect((await embeddingColumn()).type).toBe('halfvec(3)');
   });
 
+  it('adds kind and pinned to a 0.1.0 table, keeping its rows as unpinned facts', async () => {
+    await (await open(8)).close();
+    await inspect(async (sql) => {
+      await sql`alter table outclerk_memories drop column kind, drop column pinned`;
+      await sql`
+        insert into outclerk_memories (id, scope, text, source_by, source_session,
+          source_operation_id, valid_from, embedding)
+        values ('old', 'team', 'From 0.1.0.', 'direct', 's', 'o', now(),
+          array_fill(0.1, array[8])::halfvec(8))`;
+    });
+
+    const store = await open(8);
+    const old = await store.get('old');
+    await store.close();
+
+    expect(old).toMatchObject({ kind: 'fact', pinned: false });
+  });
+
   it('refuses to start in manual mode before the schema exists', async () => {
     await expect(open(8, { migrate: 'manual' })).rejects.toMatchObject({
       code: 'schema_missing',

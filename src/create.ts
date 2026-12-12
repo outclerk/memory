@@ -14,6 +14,7 @@ import {
   capture,
 } from './writes/capture.ts';
 import type { CommitResult } from './writes/commit.ts';
+import { type PinInput, pin } from './writes/pin.ts';
 import { type RewriteInput, rewrite } from './writes/rewrite.ts';
 import { type SaveInput, save } from './writes/save.ts';
 
@@ -29,6 +30,8 @@ export type MemoryOptions = {
   /** For `databaseUrl`: a Postgres schema of its own. Default `public`. */
   readonly schema?: string;
   readonly duplicateSimilarity?: number;
+  /** Characters of pinned text a scope may hold. Default 2,000. */
+  readonly pinnedBudgetChars?: number;
   readonly minSimilarity?: number;
   readonly maxTurns?: number;
   readonly knownLimit?: number;
@@ -38,6 +41,10 @@ export type MemoryClient = {
   capture(input: CaptureInput): Promise<CaptureResult>;
   save(input: SaveInput): Promise<CommitResult>;
   rewrite(input: RewriteInput): Promise<CommitResult>;
+  /** Pins or unpins a memory, as a new version. */
+  pin(input: PinInput): Promise<CommitResult>;
+  /** A scope's pinned memories, for every prompt. Oldest first. */
+  pinned(scope: string): Promise<Memory[]>;
   recall(input: RecallInput): Promise<ScoredMemory[]>;
   history(id: string): Promise<Memory[]>;
   forget(target: ForgetTarget): Promise<number>;
@@ -77,6 +84,8 @@ export function createMemory(options: MemoryOptions): MemoryClient {
     },
     save: async (input) => save(await context(), input),
     rewrite: async (input) => rewrite(await context(), input),
+    pin: async (input) => pin(await context(), input),
+    pinned: async (scope) => (await store()).pinned(scope),
     recall: async (input) => recall(await context(), input),
     history: async (id) => history(await store(), id),
     forget: async (target) => forget(await store(), target),

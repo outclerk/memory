@@ -6,6 +6,8 @@ const known: Memory = {
   id: 'm1',
   scope: 's',
   text: 'Deploys on Fridays.',
+  kind: 'fact',
+  pinned: false,
   source: { by: 'direct', session: 'x', operationId: 'o' },
   validFrom: new Date('2026-01-01'),
 };

@@ -1,11 +1,13 @@
 import type { Sql } from 'postgres';
-import type { Memory } from '../../memory.ts';
+import type { Memory, MemoryKind } from '../../memory.ts';
 
 /** A row of the memories table, without its vector. */
 export type MemoryRow = {
   id: string;
   scope: string;
   text: string;
+  kind: MemoryKind;
+  pinned: boolean;
   source_by: 'extraction' | 'direct';
   source_session: string;
   source_operation_id: string;
@@ -22,6 +24,8 @@ export const MEMORY_COLUMNS = [
   'id',
   'scope',
   'text',
+  'kind',
+  'pinned',
   'source_by',
   'source_session',
   'source_operation_id',
@@ -44,6 +48,8 @@ export function toMemory(row: MemoryRow): Memory {
     id: row.id,
     scope: row.scope,
     text: row.text,
+    kind: row.kind,
+    pinned: row.pinned,
     source: {
       by: row.source_by,
       session: row.source_session,

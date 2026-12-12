@@ -1,8 +1,15 @@
 import { z } from 'zod';
-import type { Memory, Turn, TurnRange } from '../memory.ts';
+import {
+  MEMORY_KINDS,
+  type Memory,
+  type MemoryKind,
+  type Turn,
+  type TurnRange,
+} from '../memory.ts';
 
 export type ExtractionAdd = {
   readonly text: string;
+  readonly kind: MemoryKind;
   readonly turns: TurnRange;
   readonly supersedes?: string;
 };
@@ -34,6 +41,7 @@ export const extractionSchema = z.object({
   add: z.array(
     z.object({
       text: z.string(),
+      kind: z.enum(MEMORY_KINDS as [MemoryKind, ...MemoryKind[]]),
       turns: z.tuple([turnIndex, turnIndex]),
       supersedes: z.string().optional(),
     }),
