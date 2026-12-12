@@ -5,6 +5,8 @@ as `@outclerk/memory`.
 
 - Use **yarn**. Never `npm` or `pnpm`.
 - Never an em dash or en dash anywhere: code, comments, docs, commits.
+- How to reply, write and work here: `.agents/skills/communication`. Read it
+  before the first reply or edit.
 - No code file over 300 lines. DRY it up before splitting it.
 - The lib knows nothing about any one app. App words (roles, teams, tool
   names) belong in the app that uses it.
