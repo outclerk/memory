@@ -1,7 +1,7 @@
 # @outclerk/memory
 
 Long-term memory for agents, on Postgres and pgvector. Give it a database URL
-and a model provider, and it works.
+and a model provider.
 
 Memory is written two ways: extracted from conversations after each run, and
 saved directly by the agent. Nothing is overwritten: a changed fact becomes a
