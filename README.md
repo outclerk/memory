@@ -39,6 +39,19 @@ const context = renderMemories(hits.map((hit) => hit.memory));
 Tables are created on first use. To run them in your own migrations instead,
 pass `migrate: 'manual'` and apply `schemaSql(vectorTypeFor(dims))`.
 
+### How memories are stored
+
+- Vectors are `halfvec` (half precision) at every size, up to 4,000 dims.
+  That halves the HNSW index that must fit in memory.
+- The memories table is split into 16 hash partitions by `scope`, each with
+  its own HNSW index. A search reads one partition, so a large scope does not
+  crowd out a small one's results.
+- Each search walks at least 100 candidates (`hnsw.ef_search`) with
+  iterative scans on, so a scoped recall returns as many results as asked.
+- A database from before this layout (schema version 1) upgrades in place
+  the first time it opens with `migrate: 'auto'`. In `manual` mode, open it
+  once with `auto` to upgrade. The upgrade cannot be undone.
+
 ## Hosted Postgres
 
 Any Postgres with pgvector 0.8 or newer works: self-hosted, Neon, Supabase,
