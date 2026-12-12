@@ -95,7 +95,7 @@ const memory = createMemory({
 | Call | Does |
 | --- | --- |
 | `capture({ scope, session, episode, operationId, turns, outcome?, shown?, previous? })` | Learns from a run: commits what is worth remembering, fixes a memory that misled it, and keeps the run as an episode. |
-| `episode(id)`, `episodes({ scope, session?, since?, result? })` | The logbook: past runs, with summary, memories shown and outcome. |
+| `episode(id)`, `episodes({ scope, session?, since?, result?, last? })` | The logbook: past runs, with summary, memories shown and outcome. |
 | `save({ scope, session, operationId, text, kind, pinned? })` | Keeps one memory, word for word. |
 | `rewrite({ id, text, session, operationId })` | Replaces a memory; the old version stays in history. |
 | `pin({ id, pinned, session, operationId })` | Pins or unpins a memory, as a new version. |

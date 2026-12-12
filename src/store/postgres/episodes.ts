@@ -51,10 +51,15 @@ export function episodeWrites(tx: TransactionSql, scope: string) {
 }
 
 export function episodeReads(sql: Sql) {
-  const select = async (where: ReturnType<Sql>) => {
+  /** Oldest first; with `last`, only the newest that many. */
+  const select = async (where: ReturnType<Sql>, last?: number) => {
     const rows = await sql<EpisodeRow[]>`
-      select id, scope, session, at, summary, shown, result, signal
-      from ${sql(TABLES.episodes)} where ${where} order by at, id`;
+      select * from (
+        select id, scope, session, at, summary, shown, result, signal
+        from ${sql(TABLES.episodes)} where ${where}
+        order by at desc, id desc
+        ${last === undefined ? sql`` : sql`limit ${last}`}
+      ) newest order by at, id`;
     return rows.map(toEpisode);
   };
   return {
@@ -62,12 +67,13 @@ export function episodeReads(sql: Sql) {
       const [found] = await select(sql`id = ${id}`);
       return found;
     },
-    episodes({ scope, session, since, result }: EpisodeQuery) {
+    episodes({ scope, session, since, result, last }: EpisodeQuery) {
       return select(
         sql`scope = ${scope}
           ${session === undefined ? sql`` : sql`and session = ${session}`}
           ${since === undefined ? sql`` : sql`and at >= ${since}`}
           ${result === undefined ? sql`` : sql`and result = ${result}`}`,
+        last,
       );
     },
   };

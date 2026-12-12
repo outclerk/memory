@@ -36,6 +36,8 @@ export type EpisodeQuery = {
   readonly since?: Date;
   /** Only episodes with this outcome. */
   readonly result?: Outcome['result'];
+  /** Only the latest this many, still oldest first. */
+  readonly last?: number;
 };
 
 /** The writes allowed inside one `Store.write`, all confined to its scope. */

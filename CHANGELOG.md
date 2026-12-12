@@ -23,7 +23,7 @@ section is its release notes.
   so "don't use npm here, we use yarn" replaces the npm lesson.
 - Every captured run is kept as an episode: a summary, the memories it was
   shown, and its outcome. Read them with `episode(id)` and
-  `episodes({ scope, session?, since?, result? })`; `forget` by session or
+  `episodes({ scope, session?, since?, result?, last? })`; `forget` by session or
   scope removes them too.
 
 ### Changed

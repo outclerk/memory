@@ -105,9 +105,10 @@ export function createInMemoryStore({ dims }: { dims: number }): Store {
     },
     async episodes(query) {
       ensureOpen();
-      return [...state.episodes.values()]
+      const found = [...state.episodes.values()]
         .filter((e) => matchesQuery(e, query))
         .sort((a, b) => a.at.getTime() - b.at.getTime());
+      return query.last === undefined ? found : found.slice(-query.last);
     },
     async forget(target) {
       ensureOpen();

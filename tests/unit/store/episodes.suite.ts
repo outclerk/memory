@@ -79,6 +79,10 @@ export function describeEpisodeContract(
       ]);
       expect(await ids({ scope: 'team', since: FEB })).toEqual(['c', 'b']);
       expect(await ids({ scope: 'team', result: 'fail' })).toEqual(['c']);
+      expect(await ids({ scope: 'team', last: 2 })).toEqual(['c', 'b']);
+      expect(
+        await ids({ scope: 'team', session: 'thread-1', last: 1 }),
+      ).toEqual(['c']);
     });
 
     it('forgets the episodes of a session or a scope', async () => {
