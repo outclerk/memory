@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
+          # Its automatic cache calls yarn before corepack can install Yarn 4.
+          package-manager-cache: false
       - run: corepack enable
       - run: yarn install --immutable
       - run: yarn lint
