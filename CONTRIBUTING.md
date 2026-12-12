@@ -18,9 +18,22 @@ Integration tests start `pgvector/pgvector:pg16` with Testcontainers. To use
 a Postgres you already run, set `TEST_DATABASE_URL`. With OrbStack, set
 `DOCKER_HOST` to its socket (see `.env.example`).
 
+## The extraction prompt
+
+The prompt lives in `src/extraction/prompt/`: the instructions in
+`system.md`, the user message in `message.ts`, the answer's JSON Schema in
+`schema.ts`. Before and after changing it, run the evals, which call the real model
+picked by `.env` and cost money, so they stay out of `yarn test`:
+
+```sh
+yarn eval
+```
+
 ## Pull requests
 
 - One change per pull request, with a test that fails without it.
+- A change to the extraction prompt says how `yarn eval` did before and
+  after.
 - Add a line to `CHANGELOG.md` under `[Unreleased]` for anything a user of
   the library would notice.
 - CI must pass: lint, type check, build, and every test.
