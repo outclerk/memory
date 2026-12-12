@@ -39,6 +39,23 @@ const context = renderMemories(hits.map((hit) => hit.memory));
 Tables are created on first use. To run them in your own migrations instead,
 pass `migrate: 'manual'` and apply `schemaSql(vectorTypeFor(dims))`.
 
+## Hosted Postgres
+
+Any Postgres with pgvector 0.8 or newer works: self-hosted, Neon, Supabase,
+RDS. The library connects over TCP, so it runs on Node, not on edge runtimes.
+
+### Neon
+
+Set `DATABASE_URL` to your Neon connection string. Then:
+
+- **Check pgvector.** Run `select extversion from pg_extension where extname = 'vector'`.
+  Below 0.8, run `alter extension vector update`.
+- **Pick the URL by `schema`.** Without the `schema` option, the pooled URL
+  (the host ending in `-pooler`) is fine. With it, use the direct URL: the
+  library sets `search_path` when it connects, and a transaction pooler may
+  not keep it.
+- **Expect a slow first query** after Neon scales to zero. Nothing fails.
+
 ## Configuration
 
 ```ts
