@@ -14,6 +14,7 @@ export type {
   Extractor,
 } from './extraction/extractor.ts';
 export type { Memory, MemorySource, Turn, TurnRange } from './memory.ts';
+export { renderMemories } from './render.ts';
 export type {
   ForgetTarget,
   Invalidation,
