@@ -24,3 +24,9 @@ export type {
   StoreWriter,
 } from './store/contract.ts';
 export { createInMemoryStore } from './store/in-memory.ts';
+export { schemaSql } from './store/postgres/schema.ts';
+export {
+  openPostgresStore,
+  type PostgresStoreOptions,
+} from './store/postgres/store.ts';
+export { vectorTypeFor } from './store/postgres/vector-type.ts';

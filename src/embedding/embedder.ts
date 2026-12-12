@@ -7,17 +7,40 @@ export type Embedder = {
   embed(texts: readonly string[]): Promise<number[][]>;
 };
 
+const PROBE_TEXT = 'dimension probe';
+
+/**
+ * How many dimensions the embedder's vectors have: as declared, or else
+ * measured with one call to the model.
+ */
+export async function resolveDims(embedder: Embedder): Promise<number> {
+  const dims =
+    embedder.dims ?? (await embedder.embed([PROBE_TEXT]))[0]?.length ?? 0;
+  if (!Number.isInteger(dims) || dims < 1) {
+    throw new MemoryError(
+      'invalid_input',
+      `Embedder ${embedder.id} gives vectors of ${dims} dimensions; expected a positive whole number.`,
+    );
+  }
+  return dims;
+}
+
+/** Throws dimension_mismatch unless `vector` has exactly `dims` values. */
+export function assertDims(vector: readonly number[], dims: number): void {
+  if (vector.length !== dims) {
+    throw new MemoryError(
+      'dimension_mismatch',
+      `Expected a vector of ${dims} dimensions, got ${vector.length}.`,
+    );
+  }
+}
+
 /** Cosine similarity in [-1, 1]. A zero vector scores 0 against anything. */
 export function cosineSimilarity(
   a: readonly number[],
   b: readonly number[],
 ): number {
-  if (a.length !== b.length) {
-    throw new MemoryError(
-      'dimension_mismatch',
-      `Cannot compare vectors of ${a.length} and ${b.length} dimensions.`,
-    );
-  }
+  assertDims(b, a.length);
   let dot = 0;
   let normA = 0;
   let normB = 0;

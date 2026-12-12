@@ -1,4 +1,4 @@
-import { cosineSimilarity } from '../embedding/embedder.ts';
+import { assertDims, cosineSimilarity } from '../embedding/embedder.ts';
 import { MemoryError } from '../error.ts';
 import { isValidAt, type Memory, versionChain } from '../memory.ts';
 import type {
@@ -26,7 +26,7 @@ const toMemory = ({ embedding: _, ...memory }: StoredMemory): Memory => memory;
  * A store held in this process, for tests and examples. Same rules as the
  * Postgres store; nothing survives a restart.
  */
-export function createInMemoryStore(): Store {
+export function createInMemoryStore({ dims }: { dims: number }): Store {
   let state: State = { memories: new Map(), operations: new Set() };
   let closed = false;
   const lock = createScopeLock();
@@ -42,7 +42,7 @@ export function createInMemoryStore(): Store {
     async write(scope, work) {
       ensureOpen();
       return lock(scope, async () => {
-        const draft = createDraft(scope, () => state);
+        const draft = createDraft(scope, dims, () => state);
         const result = await work(draft.writer);
         state = draft.commit(state);
         return result;
@@ -50,6 +50,7 @@ export function createInMemoryStore(): Store {
     },
     async search({ scope, embedding, limit, asOf }) {
       ensureOpen();
+      assertDims(embedding, dims);
       return inScope(scope, asOf)
         .map((m) => ({
           memory: toMemory(m),
@@ -100,7 +101,7 @@ function forgetIds(
 }
 
 /** Collects one write's changes apart from the store, to apply all or none. */
-function createDraft(scope: string, current: () => State): Draft {
+function createDraft(scope: string, dims: number, current: () => State): Draft {
   const changed = new Map<string, StoredMemory>();
   const operations = new Set<string>();
   const lookup = (id: string) => changed.get(id) ?? current().memories.get(id);
@@ -121,6 +122,7 @@ function createDraft(scope: string, current: () => State): Draft {
           `Memory ${memory.id} is in scope "${memory.scope}", not "${scope}".`,
         );
       }
+      assertDims(memory.embedding, dims);
       if (lookup(memory.id)) {
         throw new MemoryError(
           'conflict',

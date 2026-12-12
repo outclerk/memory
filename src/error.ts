@@ -2,10 +2,14 @@ export type MemoryErrorCode =
   | 'invalid_input'
   | 'invalid_extraction'
   | 'extractor_failed'
+  | 'embedder_failed'
   | 'dimension_mismatch'
   | 'not_found'
   | 'conflict'
-  | 'closed';
+  | 'closed'
+  | 'pgvector_missing'
+  | 'schema_missing'
+  | 'embedder_mismatch';
 
 /** Every failure the lib raises on purpose. Branch on `code`, not `message`. */
 export class MemoryError extends Error {

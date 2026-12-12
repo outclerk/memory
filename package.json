@@ -27,12 +27,15 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "postgres": "^4.3.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",
+    "@testcontainers/postgresql": "^12.2.2",
     "@types/node": "^25.9.8",
     "@vitest/coverage-v8": "^5.0.2",
+    "testcontainers": "^12.2.2",
     "typescript": "^6.0.3",
     "vite": "^8.3.1",
     "vitest": "^5.0.2"

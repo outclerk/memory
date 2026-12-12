@@ -13,6 +13,7 @@ as `@outclerk/memory`.
 - Each provider is one folder in `src/providers/<name>/` holding all its
   parts (embedder, extractor), imported as `@outclerk/memory/providers/<name>`.
   A new provider is a new folder, never a change to the entry points.
-- Unit tests run with no database and no network. Use
-  `@outclerk/memory/providers/fake` and `createInMemoryStore`.
+- Unit tests run with no database and no network: use
+  `createInMemoryStore`. Integration tests start a pgvector container
+  (Docker), or use `TEST_DATABASE_URL` when it is set.
 - Write the test first and watch it fail.

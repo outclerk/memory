@@ -1,8 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryError } from '../../../src/error.ts';
 import { extract } from '../../../src/extraction/extract.ts';
+import type {
+  Extraction,
+  Extractor,
+} from '../../../src/extraction/extractor.ts';
 import type { Memory, Turn } from '../../../src/memory.ts';
-import { fakeExtractor } from '../../../src/providers/fake/extractor.ts';
+
+/** An extractor that always proposes `result`. */
+const fakeExtractor = (result: Extraction): Extractor => ({
+  extract: async () => result,
+});
 
 const turns: Turn[] = [
   { role: 'user', text: 'I moved to Lisbon last month.' },
