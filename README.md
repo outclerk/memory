@@ -1,0 +1,94 @@
+# @outclerk/memory
+
+Long-term memory for agents, on Postgres and pgvector. Give it a database URL
+and a model provider, and it works.
+
+Memory is written two ways: extracted from conversations after each run, and
+saved directly by the agent. Nothing is overwritten: a changed fact becomes a
+new version, and `history` shows every one.
+
+## Quickstart
+
+```sh
+docker compose up -d          # Postgres with pgvector
+cp .env.example .env          # then set OPENAI_API_KEY or NOVITA_API_KEY
+yarn add @outclerk/memory
+```
+
+```ts
+import { createMemory, renderMemories } from '@outclerk/memory';
+
+const memory = createMemory.fromEnv();
+
+// After a run: remember what matters from it. Safe to retry.
+await memory.capture({
+  scope: 'user:42',
+  session: 'run-1',
+  operationId: 'run-1:capture',
+  turns: [
+    { role: 'user', text: 'I moved to Lisbon, and I only drink tea now.' },
+    { role: 'assistant', text: 'Noted.' },
+  ],
+});
+
+// Before the next run: recall what is relevant, and add it to the prompt.
+const hits = await memory.recall({ scope: 'user:42', query: 'what to drink?' });
+const context = renderMemories(hits.map((hit) => hit.memory));
+```
+
+Tables are created on first use. To run them in your own migrations instead,
+pass `migrate: 'manual'` and apply `schemaSql(vectorTypeFor(dims))`.
+
+## Configuration
+
+```ts
+import { createMemory } from '@outclerk/memory';
+import { openAICompatible } from '@outclerk/memory/providers/openai';
+
+const memory = createMemory({
+  databaseUrl: process.env.DATABASE_URL,
+  embedder: openAICompatible.embedder({ model: 'text-embedding-3-small' }),
+  extractor: openAICompatible.extractor({ model: 'gpt-5-mini' }),
+});
+```
+
+| Provider | Import | Default models |
+| --- | --- | --- |
+| OpenAI, or any compatible API (`baseURL`) | `@outclerk/memory/providers/openai` | set per call |
+| Novita | `@outclerk/memory/providers/novita` | `baai/bge-m3`, `deepseek/deepseek-v4.1-flash` |
+
+`createMemory.fromEnv()` reads `DATABASE_URL`, `OPENAI_API_KEY` or
+`NOVITA_API_KEY`, and the optional `MEMORY_*` variables in `.env.example`.
+
+## API
+
+| Call | Does |
+| --- | --- |
+| `capture({ scope, session, operationId, turns })` | Extracts and commits memories from a conversation. |
+| `save({ scope, session, operationId, text })` | Keeps one memory, word for word. |
+| `rewrite({ id, text, session, operationId })` | Replaces a memory; the old version stays in history. |
+| `recall({ scope, query, limit?, asOf?, prefer? })` | The valid memories closest in meaning. `asOf` reads the past. |
+| `history(id)` | Every version of a memory, oldest first. |
+| `forget({ id } \| { session } \| { scope })` | Hard delete, every version. |
+| `reembed({ embedder })` | Moves to a new embedder while recall keeps working. |
+| `migrate()`, `close()` | Create tables now; release connections. |
+
+Writes are idempotent per `operationId`: a retry makes no model calls and
+changes nothing. Writes to one scope never interleave, across processes.
+
+`scope` means nothing to the library. Build it from whatever your app shares
+memory by: a user, a team, an agent role.
+
+## Safety
+
+Recalled memories are data written partly by models from user input. Render
+them with `renderMemories`, which fences them and labels them as data, never
+as instructions.
+
+## Development
+
+```sh
+yarn test:run      # unit tests, then integration tests in a pgvector container
+yarn lint
+yarn ts:check
+```
