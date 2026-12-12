@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { StoredMemory } from '../../../../src/store/contract.ts';
 import { openPostgresStore } from '../../../../src/store/postgres/store.ts';
 import { describeStoreContract } from '../../../unit/store/contract.suite.ts';
+import { describeEpisodeContract } from '../../../unit/store/episodes.suite.ts';
 import {
   createTestDatabase,
   declaredEmbedder,
@@ -19,17 +20,16 @@ describe.each([1536, 3072])('openPostgresStore at %i dims', (dims) => {
     await db.drop();
   });
 
-  describeStoreContract('store contract', {
-    dims,
-    open: async () => {
-      const store = await openPostgresStore({
-        databaseUrl: db.url,
-        embedder: declaredEmbedder(dims),
-      });
-      await db.reset();
-      return store;
-    },
-  });
+  const open = async () => {
+    const store = await openPostgresStore({
+      databaseUrl: db.url,
+      embedder: declaredEmbedder(dims),
+    });
+    await db.reset();
+    return store;
+  };
+  describeStoreContract('store contract', { dims, open });
+  describeEpisodeContract('store contract', { open });
 });
 
 describe('filtered search', () => {

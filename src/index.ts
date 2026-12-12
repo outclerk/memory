@@ -7,6 +7,7 @@ export const createMemory = Object.assign(create, { fromEnv: memoryFromEnv });
 export type { ReembedOptions, ReembedProgress } from './admin/reembed.ts';
 export type { MemoryClient, MemoryOptions } from './create.ts';
 export type { Embedder } from './embedding/embedder.ts';
+export type { Episode, Outcome } from './episode.ts';
 export { MemoryError, type MemoryErrorCode } from './error.ts';
 export {
   type ExtractInput,
@@ -19,6 +20,7 @@ export type {
   Extraction,
   ExtractionAdd,
   ExtractionInvalidate,
+  ExtractionRequest,
   Extractor,
 } from './extraction/extractor.ts';
 export {
@@ -32,6 +34,7 @@ export {
 export type { RecallInput } from './reads/recall.ts';
 export { renderMemories } from './render.ts';
 export type {
+  EpisodeQuery,
   ForgetTarget,
   Invalidation,
   PendingText,

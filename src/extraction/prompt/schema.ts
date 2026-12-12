@@ -6,8 +6,9 @@
 export const EXTRACTION_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['add', 'invalidate'],
+  required: ['add', 'invalidate', 'summary'],
   properties: {
+    summary: { type: 'string' },
     add: {
       type: 'array',
       items: {

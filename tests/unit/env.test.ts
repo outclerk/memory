@@ -13,12 +13,15 @@ describe('providersFromEnv', () => {
     const bodies: unknown[] = [];
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       bodies.push(JSON.parse(String(init.body)));
-      const content = '{"add": [], "invalidate": []}';
+      const content = '{"add": [], "invalidate": [], "summary": "Said hi."}';
       return Response.json({ choices: [{ message: { content } }] });
     });
     try {
       const { extractor } = providersFromEnv({ OPENAI_API_KEY: 'k' });
-      await extractor?.extract([{ role: 'user', text: 'Hi.' }], []);
+      await extractor?.extract({
+        turns: [{ role: 'user', text: 'Hi.' }],
+        known: [],
+      });
     } finally {
       vi.unstubAllGlobals();
     }

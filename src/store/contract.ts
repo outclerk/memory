@@ -1,3 +1,4 @@
+import type { Episode, Outcome } from '../episode.ts';
 import type { Memory } from '../memory.ts';
 
 /** A memory with the vector it was found by. Never leaves the store. */
@@ -28,12 +29,23 @@ export type ForgetTarget =
   | { readonly session: string }
   | { readonly scope: string };
 
+export type EpisodeQuery = {
+  readonly scope: string;
+  readonly session?: string;
+  /** At or after this moment. */
+  readonly since?: Date;
+  /** Only episodes with this outcome. */
+  readonly result?: Outcome['result'];
+};
+
 /** The writes allowed inside one `Store.write`, all confined to its scope. */
 export type StoreWriter = {
   seen(operationId: string): Promise<boolean>;
   markSeen(operationId: string): Promise<void>;
   insert(memory: StoredMemory): Promise<void>;
   invalidate(change: Invalidation): Promise<void>;
+  /** Refuses an id already taken, in any scope, with conflict. */
+  insertEpisode(episode: Episode): Promise<void>;
 };
 
 export type ReembedTarget = {
@@ -85,7 +97,13 @@ export type Store = {
   get(id: string): Promise<Memory | undefined>;
   /** Every version of the memory `id` belongs to, oldest first. */
   versions(id: string): Promise<Memory[]>;
-  /** Hard delete. Returns how many versions were removed. */
+  episode(id: string): Promise<Episode | undefined>;
+  /** Oldest first. */
+  episodes(query: EpisodeQuery): Promise<Episode[]>;
+  /**
+   * Hard delete. A session or scope takes its episodes too. Returns how
+   * many memory versions were removed.
+   */
   forget(target: ForgetTarget): Promise<number>;
   readonly reembed: StoreReembed;
   close(): Promise<void>;

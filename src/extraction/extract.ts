@@ -1,9 +1,9 @@
 import { MemoryError } from '../error.ts';
-import type { Memory, Turn } from '../memory.ts';
 import {
   type Extraction,
   type ExtractionAdd,
   type ExtractionInvalidate,
+  type ExtractionRequest,
   type Extractor,
   extractionSchema,
 } from './extractor.ts';
@@ -23,11 +23,7 @@ export type ExtractResult = Extraction & {
   readonly rejected: readonly Rejection[];
 };
 
-export type ExtractInput = {
-  turns: readonly Turn[];
-  known: readonly Memory[];
-  extractor: Extractor;
-};
+export type ExtractInput = ExtractionRequest & { extractor: Extractor };
 
 /**
  * Asks the extractor what to remember from these turns, and returns only
@@ -36,7 +32,7 @@ export type ExtractInput = {
  */
 export async function extract(input: ExtractInput): Promise<ExtractResult> {
   if (input.turns.length === 0)
-    return { add: [], invalidate: [], rejected: [] };
+    return { add: [], invalidate: [], summary: '', rejected: [] };
   const raw = await callExtractor(input);
   const parsed = extractionSchema.safeParse(raw);
   if (!parsed.success) {
@@ -54,17 +50,17 @@ export async function extract(input: ExtractInput): Promise<ExtractResult> {
   return {
     add: addResult.kept,
     invalidate: invalidateResult.kept,
+    summary: parsed.data.summary.trim(),
     rejected: [...addResult.rejected, ...invalidateResult.rejected],
   };
 }
 
 async function callExtractor({
-  turns,
-  known,
   extractor,
+  ...request
 }: ExtractInput): Promise<unknown> {
   try {
-    return await extractor.extract(turns, known);
+    return await extractor.extract(request);
   } catch (cause) {
     throw new MemoryError('extractor_failed', 'The extractor failed.', {
       cause,

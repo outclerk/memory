@@ -36,6 +36,8 @@ export type CommitInput = {
   readonly by: MemorySource['by'];
   readonly add: readonly ProposedMemory[];
   readonly invalidate: readonly string[];
+  /** More writes for the same transaction, such as the run's episode. */
+  readonly also?: (tx: StoreWriter, now: Date) => Promise<void>;
 };
 
 export type CommitResult = {
@@ -127,6 +129,7 @@ async function apply(
     const { embedding: _, ...plain } = memory;
     added.push(plain);
   }
+  await input.also?.(tx, now);
   return { applied: true, added, invalidated: [...replaced], skipped };
 }
 

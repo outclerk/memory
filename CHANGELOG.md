@@ -15,10 +15,24 @@ section is its release notes.
   `pinned(scope)`. A scope's pinned text is capped (`pinnedBudgetChars`,
   default 2,000 characters), and a pin past it fails with `over_budget`.
   A rewrite or a newer extracted version keeps the pin.
+- Memory learns from how a run went. `capture` takes the run's `outcome`
+  (pass or fail, from a signal outside the agent) and the memories it was
+  `shown`; on a failure, the memory that misled it is rewritten or dropped.
+- Corrections fix what misled the run before: give `capture` the
+  `previous` run in the session, and what that run was shown is read too,
+  so "don't use npm here, we use yarn" replaces the npm lesson.
+- Every captured run is kept as an episode: a summary, the memories it was
+  shown, and its outcome. Read them with `episode(id)` and
+  `episodes({ scope, session?, since?, result? })`; `forget` by session or
+  scope removes them too.
 
 ### Changed
 
 - `save` needs a `kind`.
+- `capture` needs an `episode` id for the run, one capture per id; a second
+  fails with `episode_exists`.
+- A custom `Extractor` receives one request object (`turns`, `known`,
+  `shown`, `outcome`) and must return a `summary`.
 - A 0.1.0 database gains the new columns on open; its memories become
   unpinned facts.
 

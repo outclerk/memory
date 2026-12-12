@@ -6,6 +6,7 @@ export type MemoryErrorCode =
   | 'dimension_mismatch'
   | 'not_found'
   | 'conflict'
+  | 'episode_exists'
   | 'over_budget'
   | 'closed'
   | 'pgvector_missing'

@@ -26,6 +26,7 @@ const memory = createMemory.fromEnv();
 await memory.capture({
   scope: 'user:42',
   session: 'run-1',
+  episode: 'run-1',
   operationId: 'run-1:capture',
   turns: [
     { role: 'user', text: 'I moved to Lisbon, and I only drink tea now.' },
@@ -93,7 +94,8 @@ const memory = createMemory({
 
 | Call | Does |
 | --- | --- |
-| `capture({ scope, session, operationId, turns })` | Extracts and commits memories from a conversation. |
+| `capture({ scope, session, episode, operationId, turns, outcome?, shown?, previous? })` | Learns from a run: commits what is worth remembering, fixes a memory that misled it, and keeps the run as an episode. |
+| `episode(id)`, `episodes({ scope, session?, since?, result? })` | The logbook: past runs, with summary, memories shown and outcome. |
 | `save({ scope, session, operationId, text, kind, pinned? })` | Keeps one memory, word for word. |
 | `rewrite({ id, text, session, operationId })` | Replaces a memory; the old version stays in history. |
 | `pin({ id, pinned, session, operationId })` | Pins or unpins a memory, as a new version. |
@@ -124,11 +126,15 @@ a pin past it fails with `over_budget`.
 const captured = await memory.capture({
   scope: 'user:42',
   session: 'chat-7',
+  episode: 'run-12', // this run; one capture per episode
   operationId: 'chat-7:turn-12', // the same id again changes nothing
   turns: [
     { role: 'user', text: 'Ship the billing page on Friday, not Monday.' },
     { role: 'assistant', text: 'Got it, Friday.' },
   ],
+  outcome: { result: 'pass', signal: 'done' }, // when something outside said so
+  shown: ['m-17'], // the memories this run was given
+  previous: 'run-11', // its memories are read too, to fix one a correction undoes
 });
 captured.added;    // new memories
 captured.skipped;  // repeats of what was already known

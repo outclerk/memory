@@ -41,14 +41,14 @@ export function openAICompatibleExtractor(
       : { type: 'json_object' };
 
   return {
-    async extract(turns, known) {
+    async extract(request) {
       const body = await client.post(
         '/chat/completions',
         {
           model: options.model,
           messages: [
             { role: 'system', content: EXTRACTION_SYSTEM_PROMPT },
-            { role: 'user', content: extractionUserMessage(turns, known) },
+            { role: 'user', content: extractionUserMessage(request) },
           ],
           response_format: responseFormat,
         },

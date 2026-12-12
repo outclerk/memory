@@ -8,9 +8,11 @@ import type {
 } from '../../../src/extraction/extractor.ts';
 import type { Memory, Turn } from '../../../src/memory.ts';
 
-/** An extractor that always proposes `result`. */
-const fakeExtractor = (result: Extraction): Extractor => ({
-  extract: async () => result,
+/** An extractor that always proposes `result`, summed up as "Ran." by default. */
+const fakeExtractor = (
+  result: Omit<Extraction, 'summary'> & { summary?: string },
+): Extractor => ({
+  extract: async () => ({ summary: 'Ran.', ...result }),
 });
 
 const turns: Turn[] = [
@@ -40,11 +42,33 @@ const knownMemories = [
 ];
 
 describe('extract', () => {
-  it('passes turns and known memories to the extractor', async () => {
+  it('passes the whole request to the extractor', async () => {
     const extractor = fakeExtractor({ add: [], invalidate: [] });
     const spy = vi.spyOn(extractor, 'extract');
-    await extract({ turns, known: knownMemories, extractor });
-    expect(spy).toHaveBeenCalledWith(turns, knownMemories);
+    const outcome = { result: 'fail', signal: 'cancelled' } as const;
+    await extract({
+      turns,
+      known: knownMemories,
+      shown: ['m2'],
+      outcome,
+      extractor,
+    });
+    expect(spy).toHaveBeenCalledWith({
+      turns,
+      known: knownMemories,
+      shown: ['m2'],
+      outcome,
+    });
+  });
+
+  it('returns the summary, trimmed', async () => {
+    const extractor = fakeExtractor({
+      add: [],
+      invalidate: [],
+      summary: '  Moved to Lisbon; tea now. ',
+    });
+    const result = await extract({ turns, known: [], extractor });
+    expect(result.summary).toBe('Moved to Lisbon; tea now.');
   });
 
   it('returns valid adds and invalidations with nothing rejected', async () => {
@@ -70,6 +94,7 @@ describe('extract', () => {
         },
       ],
       invalidate: [{ id: 'm1', reason: 'moved' }],
+      summary: 'Ran.',
       rejected: [],
     });
   });
@@ -79,7 +104,12 @@ describe('extract', () => {
     const spy = vi.spyOn(extractor, 'extract');
     const result = await extract({ turns: [], known: [], extractor });
     expect(spy).not.toHaveBeenCalled();
-    expect(result).toEqual({ add: [], invalidate: [], rejected: [] });
+    expect(result).toEqual({
+      add: [],
+      invalidate: [],
+      summary: '',
+      rejected: [],
+    });
   });
 
   it.each([

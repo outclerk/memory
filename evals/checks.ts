@@ -1,5 +1,6 @@
 import { providersFromEnv } from '../src/env.ts';
 import { extract } from '../src/extraction/extract.ts';
+import type { ExtractionRequest } from '../src/extraction/extractor.ts';
 import type { Memory, Turn } from '../src/memory.ts';
 
 /** An en or em dash, from code points so this file holds neither. */
@@ -29,9 +30,15 @@ export const known = (id: string, text: string): Memory => ({
 export async function remember(
   turns: readonly Turn[],
   knownMemories: readonly Memory[] = [],
+  run: Omit<ExtractionRequest, 'turns' | 'known'> = {},
 ) {
   const { extractor } = providersFromEnv();
   if (!extractor) throw new Error('The environment picked no extractor.');
-  const result = await extract({ turns, known: knownMemories, extractor });
+  const result = await extract({
+    turns,
+    known: knownMemories,
+    ...run,
+    extractor,
+  });
   return { ...result, texts: result.add.map((item) => item.text) };
 }

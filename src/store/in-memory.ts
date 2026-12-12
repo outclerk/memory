@@ -1,4 +1,5 @@
 import { assertDims, cosineSimilarity } from '../embedding/embedder.ts';
+import type { Episode } from '../episode.ts';
 import { MemoryError } from '../error.ts';
 import { isValidAt, type Memory, versionChain } from '../memory.ts';
 import type {
@@ -10,6 +11,11 @@ import type {
   StoreReembed,
   StoreWriter,
 } from './contract.ts';
+import {
+  createEpisodeDraft,
+  forgottenEpisodes,
+  matchesQuery,
+} from './episodes.ts';
 import { createScopeLock } from './scope-lock.ts';
 
 type Move = {
@@ -21,6 +27,7 @@ type State = {
   readonly dims: number;
   readonly memories: ReadonlyMap<string, StoredMemory>;
   readonly operations: ReadonlySet<string>;
+  readonly episodes: ReadonlyMap<string, Episode>;
   readonly move?: Move;
 };
 
@@ -36,7 +43,12 @@ const toMemory = ({ embedding: _, ...memory }: StoredMemory): Memory => memory;
  * Postgres store; nothing survives a restart.
  */
 export function createInMemoryStore({ dims }: { dims: number }): Store {
-  let state: State = { dims, memories: new Map(), operations: new Set() };
+  let state: State = {
+    dims,
+    memories: new Map(),
+    operations: new Set(),
+    episodes: new Map(),
+  };
   let closed = false;
   const lock = createScopeLock();
   const ensureOpen = () => {
@@ -87,13 +99,27 @@ export function createInMemoryStore({ dims }: { dims: number }): Store {
       ensureOpen();
       return versionChain(state.memories, id).map(toMemory);
     },
+    async episode(id) {
+      ensureOpen();
+      return state.episodes.get(id);
+    },
+    async episodes(query) {
+      ensureOpen();
+      return [...state.episodes.values()]
+        .filter((e) => matchesQuery(e, query))
+        .sort((a, b) => a.at.getTime() - b.at.getTime());
+    },
     async forget(target) {
       ensureOpen();
       const doomed = new Set(forgetIds(state.memories, target));
-      const memories = new Map(
-        [...state.memories].filter(([id]) => !doomed.has(id)),
-      );
-      state = { ...state, memories };
+      const gone = forgottenEpisodes(state.episodes.values(), target);
+      state = {
+        ...state,
+        memories: new Map(
+          [...state.memories].filter(([id]) => !doomed.has(id)),
+        ),
+        episodes: new Map([...state.episodes].filter(([id]) => !gone.has(id))),
+      };
       return doomed.size;
     },
     reembed: createReembed(
@@ -166,7 +192,7 @@ function createReembed(
           Object.freeze({ ...m, embedding: vectors.get(id) ?? m.embedding }),
         ]),
       );
-      replace({ dims: target.dims, memories, operations: state.operations });
+      replace({ ...state, dims: target.dims, memories, move: undefined });
       return true;
     },
   };
@@ -190,8 +216,10 @@ function createDraft(scope: string, current: () => State): Draft {
   const changed = new Map<string, StoredMemory>();
   const operations = new Set<string>();
   const lookup = (id: string) => changed.get(id) ?? current().memories.get(id);
+  const episodes = createEpisodeDraft(scope, () => current().episodes);
 
   const writer: StoreWriter = {
+    ...episodes.writer,
     async seen(operationId) {
       return (
         operations.has(operationId) || current().operations.has(operationId)
@@ -238,6 +266,7 @@ function createDraft(scope: string, current: () => State): Draft {
     writer,
     commit: (state) => ({
       ...state,
+      episodes: episodes.commit(state.episodes),
       memories: new Map([...state.memories, ...changed]),
       operations: new Set([...state.operations, ...operations]),
     }),

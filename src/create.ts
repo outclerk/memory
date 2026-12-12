@@ -1,12 +1,18 @@
 import { forget } from './admin/forget.ts';
 import { type ReembedOptions, reembed } from './admin/reembed.ts';
 import type { Embedder } from './embedding/embedder.ts';
+import type { Episode } from './episode.ts';
 import { MemoryError } from './error.ts';
 import type { Extractor } from './extraction/extractor.ts';
 import type { Memory } from './memory.ts';
 import { history } from './reads/history.ts';
 import { type RecallInput, recall } from './reads/recall.ts';
-import type { ForgetTarget, ScoredMemory, Store } from './store/contract.ts';
+import type {
+  EpisodeQuery,
+  ForgetTarget,
+  ScoredMemory,
+  Store,
+} from './store/contract.ts';
 import { openPostgresStore } from './store/postgres/store.ts';
 import {
   type CaptureInput,
@@ -47,6 +53,10 @@ export type MemoryClient = {
   pinned(scope: string): Promise<Memory[]>;
   recall(input: RecallInput): Promise<ScoredMemory[]>;
   history(id: string): Promise<Memory[]>;
+  /** One captured run, with its latest outcome. */
+  episode(id: string): Promise<Episode | undefined>;
+  /** Captured runs of a scope, oldest first. */
+  episodes(query: EpisodeQuery): Promise<Episode[]>;
   forget(target: ForgetTarget): Promise<number>;
   /** Moves every memory to `embedder`, then uses it for everything after. */
   reembed(options: ReembedOptions): Promise<void>;
@@ -88,6 +98,8 @@ export function createMemory(options: MemoryOptions): MemoryClient {
     pinned: async (scope) => (await store()).pinned(scope),
     recall: async (input) => recall(await context(), input),
     history: async (id) => history(await store(), id),
+    episode: async (id) => (await store()).episode(id),
+    episodes: async (query) => (await store()).episodes(query),
     forget: async (target) => forget(await store(), target),
     reembed: async (reembedOptions) => {
       await reembed(await store(), reembedOptions);
