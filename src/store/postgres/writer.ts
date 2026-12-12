@@ -32,10 +32,15 @@ export function createWriter(
     async insert(memory) {
       assertInScope(memory, scope);
       assertDims(memory.embedding, type.dims);
-      const inserted = await tx`
-        insert into ${memories} ${tx(toRow(memory))}
-        on conflict (id) do nothing
-        returning id`;
+      // The key is (scope, id), so an id taken in another scope is checked here.
+      const taken = await tx`select 1 from ${memories} where id = ${memory.id}`;
+      const inserted =
+        taken.length > 0
+          ? []
+          : await tx`
+              insert into ${memories} ${tx(toRow(memory))}
+              on conflict (scope, id) do nothing
+              returning id`;
       if (inserted.length === 0) {
         throw new MemoryError(
           'conflict',

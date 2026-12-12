@@ -6,9 +6,10 @@ import {
 
 describe('vectorTypeFor', () => {
   it.each([
-    [1, 'vector(1)', 'vector_cosine_ops'],
-    [1536, 'vector(1536)', 'vector_cosine_ops'],
-    [2000, 'vector(2000)', 'vector_cosine_ops'],
+    [1, 'halfvec(1)', 'halfvec_cosine_ops'],
+    [1024, 'halfvec(1024)', 'halfvec_cosine_ops'],
+    [1536, 'halfvec(1536)', 'halfvec_cosine_ops'],
+    [2000, 'halfvec(2000)', 'halfvec_cosine_ops'],
     [2001, 'halfvec(2001)', 'halfvec_cosine_ops'],
     [3072, 'halfvec(3072)', 'halfvec_cosine_ops'],
     [4000, 'halfvec(4000)', 'halfvec_cosine_ops'],

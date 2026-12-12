@@ -1,7 +1,6 @@
 import { MemoryError } from '../../error.ts';
 
-/** pgvector's HNSW index limits, per column type. */
-const MAX_VECTOR_INDEX_DIMS = 2000;
+/** pgvector's HNSW index limit for half precision. */
 const MAX_HALFVEC_INDEX_DIMS = 4000;
 
 export type VectorType = {
@@ -13,8 +12,9 @@ export type VectorType = {
 };
 
 /**
- * Full precision up to 2,000 dims, where pgvector can index it. Above that,
- * half precision, which it indexes up to 4,000.
+ * Half precision at every size. It halves the storage and the HNSW index
+ * that must stay in memory, at a recall cost too small to measure for
+ * embeddings, and pgvector indexes it up to 4,000 dims.
  */
 export function vectorTypeFor(dims: number): VectorType {
   if (!Number.isInteger(dims) || dims < 1 || dims > MAX_HALFVEC_INDEX_DIMS) {
@@ -23,8 +23,11 @@ export function vectorTypeFor(dims: number): VectorType {
       `Cannot index vectors of ${dims} dimensions: pgvector supports 1 to ${MAX_HALFVEC_INDEX_DIMS}.`,
     );
   }
-  const base = dims <= MAX_VECTOR_INDEX_DIMS ? 'vector' : 'halfvec';
-  return { dims, column: `${base}(${dims})`, opclass: `${base}_cosine_ops` };
+  return {
+    dims,
+    column: `halfvec(${dims})`,
+    opclass: 'halfvec_cosine_ops',
+  };
 }
 
 /** The text form pgvector reads: `[1,0.5,-2]`. */

@@ -6,6 +6,7 @@ import {
 } from '../../embedding/embedder.ts';
 import { MemoryError } from '../../error.ts';
 import type { ForgetTarget, Store } from '../contract.ts';
+import { efSearchFor } from './hnsw.ts';
 import {
   assertSameEmbedder,
   assertSchema,
@@ -115,6 +116,7 @@ function createPostgresStore(sql: Sql, initialType: VectorType): Store {
       const rows = await sql.begin(async (tx) => {
         // Keep walking the index until enough rows pass the scope filter.
         await tx`set local hnsw.iterative_scan = strict_order`;
+        await tx`select set_config('hnsw.ef_search', ${String(efSearchFor(limit))}, true)`;
         return tx<(MemoryRow & { distance: number })[]>`
           select ${columns}, embedding <=> ${query} as distance
           from ${memories}

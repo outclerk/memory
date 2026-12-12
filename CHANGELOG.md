@@ -26,3 +26,12 @@ section is its release notes.
 - Providers for OpenAI, any OpenAI-compatible API, and Novita.
 - `renderMemories` puts memories in a prompt, fenced and labeled as data.
 - `schema` option keeps the tables in a Postgres schema of their own.
+
+### Changed
+
+- Memories are stored in half precision and split into 16 partitions by
+  scope. The vector index needs about half the memory, and one large scope
+  no longer reduces recall for smaller ones. An existing database upgrades
+  the first time it opens with `migrate: 'auto'`.
+- Search looks at more candidates (at least 100), so a filtered recall
+  returns the full number of results asked for.
