@@ -48,9 +48,6 @@ pass `migrate: 'manual'` and apply `schemaSql(vectorTypeFor(dims))`.
   crowd out a small one's results.
 - Each search walks at least 100 candidates (`hnsw.ef_search`) with
   iterative scans on, so a scoped recall returns as many results as asked.
-- A database from before this layout (schema version 1) upgrades in place
-  the first time it opens with `migrate: 'auto'`. In `manual` mode, open it
-  once with `auto` to upgrade. The upgrade cannot be undone.
 
 ## Hosted Postgres
 

@@ -1,7 +1,6 @@
 import type { VectorType } from './vector-type.ts';
 
-/** 2: memories hash-partitioned by scope, vectors in half precision. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 1;
 
 /**
  * Hash partitions of the memories table. A search reads one partition, so

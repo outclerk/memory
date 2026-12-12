@@ -1,7 +1,6 @@
 import type { Sql } from 'postgres';
 import { MemoryError } from '../../error.ts';
 import { SCHEMA_VERSION, schemaSql, TABLES } from './schema.ts';
-import { isV1, upgradeFromV1 } from './upgrade.ts';
 import type { VectorType } from './vector-type.ts';
 
 /** Oldest pgvector with `hnsw.iterative_scan`, which filtered search needs. */
@@ -23,7 +22,6 @@ export async function migrate(
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${MIGRATE_LOCK}, 0))`;
     if (schema) await tx`create schema if not exists ${tx(schema)}`;
-    await upgradeFromV1(tx, type);
     await tx.unsafe(schemaSql(type));
   });
   await assertPgvectorVersion(sql);
@@ -37,12 +35,6 @@ export async function assertSchema(sql: Sql): Promise<void> {
     throw new MemoryError(
       'schema_missing',
       `Table ${TABLES.memories} does not exist. Run schemaSql() in your migrations, or open with migrate: 'auto'.`,
-    );
-  }
-  if (await isV1(sql)) {
-    throw new MemoryError(
-      'schema_missing',
-      `Table ${TABLES.memories} is schema version 1. Open once with migrate: 'auto' to upgrade it to version ${SCHEMA_VERSION}.`,
     );
   }
   await assertPgvectorVersion(sql);
