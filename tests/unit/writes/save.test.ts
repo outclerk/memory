@@ -21,6 +21,7 @@ const input = (text: string, operationId = 'op-1', scope = 'engineer') => ({
   session: 'run-1',
   operationId,
   text,
+  kind: 'fact' as const,
 });
 
 describe('save', () => {
@@ -39,11 +40,71 @@ describe('save', () => {
         id: 'm1',
         scope: 'engineer',
         text: 'Deploys go out on Fridays.',
+        kind: 'fact',
+        pinned: false,
         source: { by: 'direct', session: 'run-1', operationId: 'op-1' },
         validFrom: new Date('2026-03-01T09:00:00Z'),
       },
     ]);
     expect(await store.get('m1')).toEqual(result.added[0]);
+  });
+
+  it('keeps a lesson as a lesson', async () => {
+    const { context } = setup();
+
+    const result = await save(context, {
+      ...input('When scraping example.com, use the browser.'),
+      kind: 'lesson',
+    });
+
+    expect(result.added[0]).toMatchObject({ kind: 'lesson', pinned: false });
+  });
+
+  it('pins a memory when asked, and lists it among the pinned', async () => {
+    const { store, context } = setup();
+
+    await save(context, {
+      ...input('The deploy lives on Coolify.'),
+      pinned: true,
+    });
+    await save(context, input('Prefers tea.', 'op-2'));
+
+    expect((await store.pinned('engineer')).map((m) => m.text)).toEqual([
+      'The deploy lives on Coolify.',
+    ]);
+  });
+
+  it('refuses a pin past the scope budget, and writes nothing', async () => {
+    const { store, context } = setup();
+    const small = { ...context, pinnedBudgetChars: 40 };
+
+    await save(small, {
+      ...input('The deploy lives on Coolify.'),
+      pinned: true,
+    });
+    const over = save(small, {
+      ...input('Staging is at staging.example.com.', 'op-2'),
+      pinned: true,
+    });
+
+    await expect(over).rejects.toMatchObject({ code: 'over_budget' });
+    expect(await store.valid('engineer')).toHaveLength(1);
+  });
+
+  it('does not count unpinned memories against the budget', async () => {
+    const { context } = setup();
+    const small = { ...context, pinnedBudgetChars: 40 };
+
+    await save(
+      small,
+      input('A long unpinned fact that runs well past forty characters.'),
+    );
+    const pinned = await save(small, {
+      ...input('The deploy lives on Coolify.', 'op-2'),
+      pinned: true,
+    });
+
+    expect(pinned.added).toHaveLength(1);
   });
 
   it('changes nothing when the same operation is retried', async () => {

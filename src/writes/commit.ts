@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Embedder } from '../embedding/embedder.ts';
 import { MemoryError } from '../error.ts';
-import type { Memory, MemorySource, TurnRange } from '../memory.ts';
+import type { Memory, MemoryKind, MemorySource, TurnRange } from '../memory.ts';
 import type { Store, StoredMemory, StoreWriter } from '../store/contract.ts';
+import { assertPinnedBudget } from './budget.ts';
 
 /** A new memory above this similarity to a valid one is a repeat, and skipped. */
 export const DEFAULT_DUPLICATE_SIMILARITY = 0.95;
@@ -12,12 +13,17 @@ export type WriteContext = {
   readonly store: Store;
   readonly embedder: Embedder;
   readonly duplicateSimilarity?: number;
+  /** Characters of pinned text a scope may hold. See `budget.ts`. */
+  readonly pinnedBudgetChars?: number;
   readonly now?: () => Date;
   readonly newId?: () => string;
 };
 
 export type ProposedMemory = {
   readonly text: string;
+  readonly kind: MemoryKind;
+  /** Omitted: the pin of the memory it supersedes, or unpinned. */
+  readonly pinned?: boolean;
   readonly turns?: TurnRange;
   /** A valid memory this one replaces. It is invalidated in the same commit. */
   readonly supersedes?: string;
@@ -30,6 +36,8 @@ export type CommitInput = {
   readonly by: MemorySource['by'];
   readonly add: readonly ProposedMemory[];
   readonly invalidate: readonly string[];
+  /** More writes for the same transaction, such as the run's episode. */
+  readonly also?: (tx: StoreWriter, now: Date) => Promise<void>;
 };
 
 export type CommitResult = {
@@ -97,10 +105,43 @@ async function apply(
     ...input.invalidate,
     ...input.add.flatMap((a) => (a.supersedes ? [a.supersedes] : [])),
   ]);
+  // Decide everything before writing, so a refusal leaves no partial work.
+  const { memories, skipped } = await plan(
+    context,
+    input,
+    embeddings,
+    replaced,
+    now,
+  );
+  await assertPinnedBudget(
+    context.store,
+    input.scope,
+    memories.filter((m) => m.pinned),
+    replaced,
+    context.pinnedBudgetChars,
+  );
   for (const id of replaced) {
     await tx.invalidate({ id, at: now, by: input.operationId });
   }
   const added: Memory[] = [];
+  for (const memory of memories) {
+    await tx.insert(memory);
+    const { embedding: _, ...plain } = memory;
+    added.push(plain);
+  }
+  await input.also?.(tx, now);
+  return { applied: true, added, invalidated: [...replaced], skipped };
+}
+
+/** The memories this commit adds, and the repeats it skips. */
+async function plan(
+  context: WriteContext,
+  input: CommitInput,
+  embeddings: readonly number[][],
+  replaced: ReadonlySet<string>,
+  now: Date,
+) {
+  const memories: StoredMemory[] = [];
   const skipped: { text: string; duplicateOf: string }[] = [];
   for (const [index, proposed] of input.add.entries()) {
     const embedding = embeddings[index] ?? [];
@@ -114,12 +155,21 @@ async function apply(
       skipped.push({ text: proposed.text, duplicateOf });
       continue;
     }
-    const memory = newMemory(context, input, proposed, embedding, now);
-    await tx.insert(memory);
-    const { embedding: _, ...plain } = memory;
-    added.push(plain);
+    const pinned = proposed.pinned ?? (await inheritedPin(context, proposed));
+    memories.push(
+      newMemory(context, input, { ...proposed, pinned }, embedding, now),
+    );
   }
-  return { applied: true, added, invalidated: [...replaced], skipped };
+  return { memories, skipped };
+}
+
+/** A new version keeps the pin of the one it replaces. */
+async function inheritedPin(
+  { store }: WriteContext,
+  { supersedes }: ProposedMemory,
+): Promise<boolean> {
+  if (supersedes === undefined) return false;
+  return (await store.get(supersedes))?.pinned ?? false;
 }
 
 /**
@@ -147,7 +197,7 @@ async function findDuplicate(
 function newMemory(
   context: WriteContext,
   input: CommitInput,
-  proposed: ProposedMemory,
+  proposed: ProposedMemory & { readonly pinned: boolean },
   embedding: readonly number[],
   now: Date,
 ): StoredMemory {
@@ -157,6 +207,8 @@ function newMemory(
     id: (context.newId ?? randomUUID)(),
     scope: input.scope,
     text,
+    kind: proposed.kind,
+    pinned: proposed.pinned,
     source: {
       by: input.by,
       session: input.session,

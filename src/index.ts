@@ -7,6 +7,7 @@ export const createMemory = Object.assign(create, { fromEnv: memoryFromEnv });
 export type { ReembedOptions, ReembedProgress } from './admin/reembed.ts';
 export type { MemoryClient, MemoryOptions } from './create.ts';
 export type { Embedder } from './embedding/embedder.ts';
+export type { Episode, Outcome } from './episode.ts';
 export { MemoryError, type MemoryErrorCode } from './error.ts';
 export {
   type ExtractInput,
@@ -19,12 +20,21 @@ export type {
   Extraction,
   ExtractionAdd,
   ExtractionInvalidate,
+  ExtractionRequest,
   Extractor,
 } from './extraction/extractor.ts';
-export type { Memory, MemorySource, Turn, TurnRange } from './memory.ts';
+export {
+  MEMORY_KINDS,
+  type Memory,
+  type MemoryKind,
+  type MemorySource,
+  type Turn,
+  type TurnRange,
+} from './memory.ts';
 export type { RecallInput } from './reads/recall.ts';
 export { renderMemories } from './render.ts';
 export type {
+  EpisodeQuery,
   ForgetTarget,
   Invalidation,
   PendingText,
@@ -44,7 +54,9 @@ export {
   type PostgresStoreOptions,
 } from './store/postgres/store.ts';
 export { vectorTypeFor } from './store/postgres/vector-type.ts';
+export { DEFAULT_PINNED_BUDGET_CHARS } from './writes/budget.ts';
 export type { CaptureInput, CaptureResult } from './writes/capture.ts';
 export type { CommitResult } from './writes/commit.ts';
+export type { PinInput } from './writes/pin.ts';
 export type { RewriteInput } from './writes/rewrite.ts';
 export type { SaveInput } from './writes/save.ts';

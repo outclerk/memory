@@ -6,16 +6,18 @@
 export const EXTRACTION_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['add', 'invalidate'],
+  required: ['add', 'invalidate', 'summary'],
   properties: {
+    summary: { type: 'string' },
     add: {
       type: 'array',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['text', 'turns', 'supersedes'],
+        required: ['text', 'kind', 'turns', 'supersedes'],
         properties: {
           text: { type: 'string' },
+          kind: { type: 'string', enum: ['fact', 'lesson'] },
           turns: {
             type: 'array',
             items: { type: 'integer' },

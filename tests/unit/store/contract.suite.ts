@@ -34,6 +34,8 @@ export function describeStoreContract(
     id,
     scope: 'team',
     text: `memory ${id}`,
+    kind: 'fact',
+    pinned: false,
     source: { by: 'direct', session: 'sess-1', operationId: `op-${id}` },
     validFrom: JAN,
     embedding,
@@ -107,11 +109,27 @@ export function describeStoreContract(
           turns: [2, 4],
         },
         supersedes: 'older',
+        kind: 'lesson',
+        pinned: true,
       });
       const store = await seeded(memory);
       const { embedding: _, ...expected } = memory;
       expect(await store.get('full')).toEqual(expected);
       expect(await store.get('ghost')).toBeUndefined();
+    });
+
+    it('lists the valid pinned memories of one scope, oldest first', async () => {
+      const store = await seeded(
+        stored('pin-a', vec(1, 0), { pinned: true }),
+        stored('plain', vec(1, 0)),
+        stored('pin-b', vec(0, 1), { pinned: true, validFrom: FEB }),
+        stored('pin-other', vec(1, 0), { pinned: true, scope: 'elsewhere' }),
+        stored('pin-old', vec(1, 0), { pinned: true }),
+      );
+      await store.write('team', (tx) =>
+        tx.invalidate({ id: 'pin-old', at: MAR, by: 'op-x' }),
+      );
+      expect(ids(await store.pinned('team'))).toEqual(['pin-a', 'pin-b']);
     });
 
     it('keeps nothing from a write whose work throws', async () => {

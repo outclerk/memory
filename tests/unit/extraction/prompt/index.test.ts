@@ -33,6 +33,11 @@ describe('EXTRACTION_SYSTEM_PROMPT', () => {
     expect(EXTRACTION_SYSTEM_PROMPT).toMatch(/YYYY-MM-DD/);
   });
 
+  it('asks to correct a shown memory that led the run astray', () => {
+    expect(EXTRACTION_SYSTEM_PROMPT).toMatch(/shown to this run/);
+    expect(EXTRACTION_SYSTEM_PROMPT).toMatch(/supersedes/);
+  });
+
   it('holds no em or en dash', () => {
     expect(EXTRACTION_SYSTEM_PROMPT).not.toMatch(DASH);
   });
@@ -40,7 +45,11 @@ describe('EXTRACTION_SYSTEM_PROMPT', () => {
 
 describe('prompt entry point', () => {
   it('also hands out the answer schema and the user message', () => {
-    expect(EXTRACTION_JSON_SCHEMA.required).toEqual(['add', 'invalidate']);
+    expect(EXTRACTION_JSON_SCHEMA.required).toEqual([
+      'add',
+      'invalidate',
+      'summary',
+    ]);
     expect(typeof extractionUserMessage).toBe('function');
   });
 });

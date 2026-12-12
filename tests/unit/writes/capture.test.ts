@@ -1,31 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type {
-  Extraction,
-  Extractor,
-} from '../../../src/extraction/extractor.ts';
-import type { Memory, Turn } from '../../../src/memory.ts';
+import type { Extractor } from '../../../src/extraction/extractor.ts';
+import type { Turn } from '../../../src/memory.ts';
 import { createInMemoryStore } from '../../../src/store/in-memory.ts';
 import { capture } from '../../../src/writes/capture.ts';
 import { save } from '../../../src/writes/save.ts';
-import { wordEmbedder } from '../embedding/words.ts';
+import { testClock, wordEmbedder } from '../embedding/words.ts';
+import { nothing, scriptedExtractor } from '../extraction/scripted.ts';
 
 const DIMS = 64;
-
-type Call = { turns: readonly Turn[]; known: readonly Memory[] };
-
-/** An extractor that answers with `respond` and keeps what it was shown. */
-function scriptedExtractor(
-  respond: (call: Call) => Extraction,
-): Extractor & { calls: Call[] } {
-  const calls: Call[] = [];
-  return {
-    calls,
-    extract: async (turns, known) => {
-      calls.push({ turns, known });
-      return respond({ turns, known });
-    },
-  };
-}
 
 const setup = (extractor: Extractor, maxTurns?: number) => {
   const store = createInMemoryStore({ dims: DIMS });
@@ -33,14 +15,20 @@ const setup = (extractor: Extractor, maxTurns?: number) => {
     store,
     embedder: wordEmbedder(DIMS),
     extractor,
+    now: testClock('2026-12-12T10:00:00Z').now,
     ...(maxTurns ? { maxTurns } : {}),
   };
   return { store, context };
 };
 
-const run = (turns: Turn[], operationId = 'run-1:capture') => ({
+const run = (
+  turns: Turn[],
+  operationId = 'run-1:capture',
+  episode = 'run-1',
+) => ({
   scope: 'engineer',
   session: 'run-1',
+  episode,
   operationId,
   turns,
 });
@@ -58,7 +46,7 @@ const buildRun: Turn[] = [
 describe('capture', () => {
   it('shows tool calls to the extractor and keeps what it learns from them', async () => {
     const extractor = scriptedExtractor(() => ({
-      add: [{ text: 'Tests need REDIS_URL set.', turns: [1, 2] }],
+      add: [{ text: 'Tests need REDIS_URL set.', kind: 'fact', turns: [1, 2] }],
       invalidate: [],
     }));
     const { store, context } = setup(extractor);
@@ -85,7 +73,7 @@ describe('capture', () => {
 
   it('does nothing on a retry: no model call, no change', async () => {
     const extractor = scriptedExtractor(() => ({
-      add: [{ text: 'Tests need REDIS_URL set.', turns: [1, 1] }],
+      add: [{ text: 'Tests need REDIS_URL set.', kind: 'fact', turns: [1, 1] }],
       invalidate: [],
     }));
     const { store, context } = setup(extractor);
@@ -108,7 +96,13 @@ describe('capture', () => {
       })),
     ];
     const extractor = scriptedExtractor(() => ({
-      add: [{ text: 'Upgrades run one package at a time.', turns: [0, 3] }],
+      add: [
+        {
+          text: 'Upgrades run one package at a time.',
+          kind: 'lesson',
+          turns: [0, 3],
+        },
+      ],
       invalidate: [],
     }));
     const { context } = setup(extractor, 4);
@@ -122,6 +116,7 @@ describe('capture', () => {
       'step 9',
     ]);
     expect(result.added[0]?.source.turns).toEqual([0, 9]);
+    expect(result.added[0]).toMatchObject({ kind: 'lesson', pinned: false });
   });
 
   it('replaces a fact that changed, and keeps the old version in history', async () => {
@@ -129,6 +124,7 @@ describe('capture', () => {
       add: [
         {
           text: 'Tests run with yarn test:run.',
+          kind: 'fact',
           turns: [1, 1],
           supersedes: known[0]?.id ?? 'missing',
         },
@@ -141,6 +137,8 @@ describe('capture', () => {
       session: 'run-0',
       operationId: 'run-0:save',
       text: 'Tests run with yarn test.',
+      kind: 'fact',
+      pinned: true,
     });
     const old = saved.added[0];
 
@@ -154,6 +152,8 @@ describe('capture', () => {
 
     const [current] = result.added;
     expect(current?.supersedes).toBe(old?.id);
+    // A pinned fact that changes stays pinned: capture never pins or unpins.
+    expect(current?.pinned).toBe(true);
     const versions = await store.versions(current?.id ?? '');
     expect(versions.map((m) => m.text)).toEqual([
       'Tests run with yarn test.',
@@ -164,7 +164,13 @@ describe('capture', () => {
 
   it('reports what the extractor proposed and the library refused', async () => {
     const extractor = scriptedExtractor(() => ({
-      add: [{ text: 'From a turn that does not exist.', turns: [0, 99] }],
+      add: [
+        {
+          text: 'From a turn that does not exist.',
+          kind: 'fact',
+          turns: [0, 99],
+        },
+      ],
       invalidate: [],
     }));
     const { context } = setup(extractor);
@@ -175,5 +181,103 @@ describe('capture', () => {
     expect(result.rejected).toMatchObject([
       { kind: 'add', reason: 'bad_turns' },
     ]);
+  });
+
+  it('logs the run as an episode: summary, shown memories, outcome', async () => {
+    const extractor = scriptedExtractor(() => ({
+      ...nothing(),
+      summary: 'Asked to fix the build; it needs REDIS_URL.',
+    }));
+    const { store, context } = setup(extractor);
+    const outcome = { result: 'fail', signal: 'cancelled' } as const;
+
+    await capture(context, { ...run(buildRun), outcome, shown: ['m9'] });
+
+    expect(await store.episode('run-1')).toEqual({
+      id: 'run-1',
+      scope: 'engineer',
+      session: 'run-1',
+      at: new Date('2026-12-12T10:00:00Z'),
+      summary: 'Asked to fix the build; it needs REDIS_URL.',
+      shown: ['m9'],
+      outcome,
+    });
+  });
+
+  it('shows the extractor the outcome and the memories the run acted on', async () => {
+    const extractor = scriptedExtractor(nothing);
+    const { context } = setup(extractor);
+    const saved = await save(context, {
+      scope: 'engineer',
+      session: 'run-0',
+      operationId: 'run-0:save',
+      text: 'Install packages with npm.',
+      kind: 'lesson',
+    });
+    const shownId = saved.added[0]?.id ?? '';
+    const outcome = { result: 'fail', signal: 'corrected' } as const;
+
+    await capture(context, { ...run(buildRun), outcome, shown: [shownId] });
+
+    const [request] = extractor.calls;
+    expect(request?.outcome).toEqual(outcome);
+    expect(request?.shown).toEqual([shownId]);
+    expect(request?.known.map((m) => m.id)).toContain(shownId);
+  });
+
+  it('shows what the previous run acted on, so a correction can fix it', async () => {
+    const extractor = scriptedExtractor(({ known, turns }) =>
+      turns.some((t) => t.text.includes('yarn')) &&
+      known.some((m) => m.text === 'Install packages with npm.')
+        ? {
+            add: [
+              {
+                text: 'Install packages with yarn, never npm.',
+                kind: 'lesson',
+                turns: [0, 0],
+                supersedes: known.find((m) => m.kind === 'lesson')?.id,
+              },
+            ],
+            invalidate: [],
+          }
+        : nothing(),
+    );
+    const { store, context } = setup(extractor);
+    const saved = await save(context, {
+      scope: 'engineer',
+      session: 'thread-1',
+      operationId: 'run-0:save',
+      text: 'Install packages with npm.',
+      kind: 'lesson',
+    });
+    const npm = saved.added[0]?.id ?? '';
+    await capture(context, {
+      ...run([{ role: 'user', text: 'Add zod.' }], 'A:capture', 'A'),
+      shown: [npm],
+    });
+
+    const result = await capture(context, {
+      ...run(
+        [{ role: 'user', text: "Don't use npm here, we use yarn." }],
+        'B:capture',
+        'B',
+      ),
+      previous: 'A',
+    });
+
+    expect(extractor.calls[1]?.shown).toEqual([npm]);
+    expect(result.invalidated).toEqual([npm]);
+    expect((await store.episode('B'))?.shown).toEqual([]);
+  });
+
+  it('refuses a second run under an episode id, before any model call', async () => {
+    const extractor = scriptedExtractor(nothing);
+    const { context } = setup(extractor);
+    await capture(context, run(buildRun, 'op-a'));
+
+    const again = capture(context, run(buildRun, 'op-b'));
+
+    await expect(again).rejects.toMatchObject({ code: 'episode_exists' });
+    expect(extractor.calls).toHaveLength(1);
   });
 });

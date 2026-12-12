@@ -23,6 +23,8 @@ async function withSavedMemory(text = 'Prefers replies in Portuguese.') {
     session: 'run-1',
     operationId: 'op-save',
     text,
+    kind: 'lesson',
+    pinned: true,
   });
   clock.set(APRIL);
   return { store, context };
@@ -65,6 +67,17 @@ describe('rewrite', () => {
       invalidatedBy: 'op-rewrite',
     });
     expect((await store.valid('engineer')).map((m) => m.id)).toEqual(['m2']);
+  });
+
+  it('keeps the kind and the pin of the version it replaces', async () => {
+    const { context } = await withSavedMemory();
+
+    const result = await rewrite(
+      context,
+      change('m1', 'Prefers replies in English.'),
+    );
+
+    expect(result.added[0]).toMatchObject({ kind: 'lesson', pinned: true });
   });
 
   it('allows the new wording to be nearly the same as the old', async () => {

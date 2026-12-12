@@ -9,6 +9,8 @@ const memory = (id: string, overrides: Partial<Memory> = {}): Memory => ({
   id,
   scope: 's',
   text: id,
+  kind: 'fact',
+  pinned: false,
   source: { by: 'direct', session: 'x', operationId: `op-${id}` },
   validFrom: JAN,
   ...overrides,

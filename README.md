@@ -26,6 +26,7 @@ const memory = createMemory.fromEnv();
 await memory.capture({
   scope: 'user:42',
   session: 'run-1',
+  episode: 'run-1',
   operationId: 'run-1:capture',
   turns: [
     { role: 'user', text: 'I moved to Lisbon, and I only drink tea now.' },
@@ -93,9 +94,12 @@ const memory = createMemory({
 
 | Call | Does |
 | --- | --- |
-| `capture({ scope, session, operationId, turns })` | Extracts and commits memories from a conversation. |
-| `save({ scope, session, operationId, text })` | Keeps one memory, word for word. |
+| `capture({ scope, session, episode, operationId, turns, outcome?, shown?, previous? })` | Learns from a run: commits what is worth remembering, fixes a memory that misled it, and keeps the run as an episode. |
+| `episode(id)`, `episodes({ scope, session?, since?, result?, last? })` | The logbook: past runs, with summary, memories shown and outcome. |
+| `save({ scope, session, operationId, text, kind, pinned? })` | Keeps one memory, word for word. |
 | `rewrite({ id, text, session, operationId })` | Replaces a memory; the old version stays in history. |
+| `pin({ id, pinned, session, operationId })` | Pins or unpins a memory, as a new version. |
+| `pinned(scope)` | The scope's pinned memories, for every prompt. |
 | `recall({ scope, query, limit?, asOf?, prefer? })` | The valid memories closest in meaning. `asOf` reads the past. |
 | `history(id)` | Every version of a memory, oldest first. |
 | `forget({ id } \| { session } \| { scope })` | Hard delete, every version. |
@@ -108,6 +112,13 @@ changes nothing. Writes to one scope never interleave, across processes.
 `scope` means nothing to the library. Build it from whatever your app shares
 memory by: a user, a team, an agent role.
 
+A memory is a `fact` (what is true: "The project uses yarn.") or a `lesson`
+(what to do: "When scraping example.com, use the browser."). `capture`
+picks the kind. Apart from its kind, a memory can be `pinned`: meant for
+every prompt rather than recalled by meaning. Only `save` and `pin` pin;
+a scope's pinned text is capped at `pinnedBudgetChars` (default 2,000), and
+a pin past it fails with `over_budget`.
+
 ### Examples
 
 ```ts
@@ -115,11 +126,15 @@ memory by: a user, a team, an agent role.
 const captured = await memory.capture({
   scope: 'user:42',
   session: 'chat-7',
+  episode: 'run-12', // this run; one capture per episode
   operationId: 'chat-7:turn-12', // the same id again changes nothing
   turns: [
     { role: 'user', text: 'Ship the billing page on Friday, not Monday.' },
     { role: 'assistant', text: 'Got it, Friday.' },
   ],
+  outcome: { result: 'pass', signal: 'done' }, // when something outside said so
+  shown: ['m-17'], // the memories this run was given
+  previous: 'run-11', // its memories are read too, to fix one a correction undoes
 });
 captured.added;    // new memories
 captured.skipped;  // repeats of what was already known
@@ -131,6 +146,7 @@ const saved = await memory.save({
   session: 'chat-7',
   operationId: 'chat-7:save-1',
   text: 'Prefers replies in Portuguese.',
+  kind: 'fact',
 });
 const [fact] = saved.added;
 

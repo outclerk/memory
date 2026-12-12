@@ -21,7 +21,16 @@ export type MemorySource = {
 };
 
 /**
- * One fact, at one version. A rewrite never edits a memory: it marks this
+ * What a memory is. A `fact` says what is true ("The project uses yarn.").
+ * A `lesson` says what to do, with its context in the text ("When scraping
+ * example.com, use the browser.").
+ */
+export type MemoryKind = 'fact' | 'lesson';
+
+export const MEMORY_KINDS: readonly MemoryKind[] = ['fact', 'lesson'];
+
+/**
+ * One memory, at one version. A rewrite never edits a memory: it marks this
  * version invalid and adds a new one that `supersedes` it.
  */
 export type Memory = {
@@ -29,6 +38,12 @@ export type Memory = {
   /** Opaque to the lib. The app decides what a scope means. */
   readonly scope: string;
   readonly text: string;
+  readonly kind: MemoryKind;
+  /**
+   * How it is read, apart from what it is: a pinned memory is meant for
+   * every prompt in its scope (`pinned`), the rest are recalled by meaning.
+   */
+  readonly pinned: boolean;
   readonly source: MemorySource;
   readonly validFrom: Date;
   readonly invalidAt?: Date;

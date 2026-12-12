@@ -3,13 +3,16 @@ import { MemoryError } from '../../../src/error.ts';
 import { extract } from '../../../src/extraction/extract.ts';
 import type {
   Extraction,
+  ExtractionAdd,
   Extractor,
 } from '../../../src/extraction/extractor.ts';
 import type { Memory, Turn } from '../../../src/memory.ts';
 
-/** An extractor that always proposes `result`. */
-const fakeExtractor = (result: Extraction): Extractor => ({
-  extract: async () => result,
+/** An extractor that always proposes `result`, summed up as "Ran." by default. */
+const fakeExtractor = (
+  result: Omit<Extraction, 'summary'> & { summary?: string },
+): Extractor => ({
+  extract: async () => ({ summary: 'Ran.', ...result }),
 });
 
 const turns: Turn[] = [
@@ -22,8 +25,15 @@ const known = (id: string, text: string): Memory => ({
   id,
   scope: 's',
   text,
+  kind: 'fact',
+  pinned: false,
   source: { by: 'direct', session: 'old', operationId: 'op-old' },
   validFrom: new Date('2026-01-01'),
+});
+
+const fact = (item: Omit<ExtractionAdd, 'kind'>): ExtractionAdd => ({
+  ...item,
+  kind: 'fact',
 });
 
 const knownMemories = [
@@ -32,22 +42,59 @@ const knownMemories = [
 ];
 
 describe('extract', () => {
-  it('passes turns and known memories to the extractor', async () => {
+  it('passes the whole request to the extractor', async () => {
     const extractor = fakeExtractor({ add: [], invalidate: [] });
     const spy = vi.spyOn(extractor, 'extract');
-    await extract({ turns, known: knownMemories, extractor });
-    expect(spy).toHaveBeenCalledWith(turns, knownMemories);
+    const outcome = { result: 'fail', signal: 'cancelled' } as const;
+    await extract({
+      turns,
+      known: knownMemories,
+      shown: ['m2'],
+      outcome,
+      extractor,
+    });
+    expect(spy).toHaveBeenCalledWith({
+      turns,
+      known: knownMemories,
+      shown: ['m2'],
+      outcome,
+    });
+  });
+
+  it('returns the summary, trimmed', async () => {
+    const extractor = fakeExtractor({
+      add: [],
+      invalidate: [],
+      summary: '  Moved to Lisbon; tea now. ',
+    });
+    const result = await extract({ turns, known: [], extractor });
+    expect(result.summary).toBe('Moved to Lisbon; tea now.');
   });
 
   it('returns valid adds and invalidations with nothing rejected', async () => {
     const extractor = fakeExtractor({
-      add: [{ text: '  Lives in Lisbon. ', turns: [0, 0], supersedes: 'm1' }],
+      add: [
+        {
+          text: '  Lives in Lisbon. ',
+          kind: 'fact',
+          turns: [0, 0],
+          supersedes: 'm1',
+        },
+      ],
       invalidate: [{ id: 'm1', reason: 'moved' }],
     });
     const result = await extract({ turns, known: knownMemories, extractor });
     expect(result).toEqual({
-      add: [{ text: 'Lives in Lisbon.', turns: [0, 0], supersedes: 'm1' }],
+      add: [
+        {
+          text: 'Lives in Lisbon.',
+          kind: 'fact',
+          turns: [0, 0],
+          supersedes: 'm1',
+        },
+      ],
       invalidate: [{ id: 'm1', reason: 'moved' }],
+      summary: 'Ran.',
       rejected: [],
     });
   });
@@ -57,21 +104,30 @@ describe('extract', () => {
     const spy = vi.spyOn(extractor, 'extract');
     const result = await extract({ turns: [], known: [], extractor });
     expect(spy).not.toHaveBeenCalled();
-    expect(result).toEqual({ add: [], invalidate: [], rejected: [] });
+    expect(result).toEqual({
+      add: [],
+      invalidate: [],
+      summary: '',
+      rejected: [],
+    });
   });
 
   it.each([
-    ['empty text', { text: '   ', turns: [0, 0] }, 'empty_text'],
-    ['a range past the last turn', { text: 'x', turns: [1, 3] }, 'bad_turns'],
-    ['a reversed range', { text: 'x', turns: [2, 1] }, 'bad_turns'],
+    ['empty text', fact({ text: '   ', turns: [0, 0] }), 'empty_text'],
+    [
+      'a range past the last turn',
+      fact({ text: 'x', turns: [1, 3] }),
+      'bad_turns',
+    ],
+    ['a reversed range', fact({ text: 'x', turns: [2, 1] }), 'bad_turns'],
     [
       'an unknown supersedes id',
-      { text: 'x', turns: [0, 0], supersedes: 'nope' },
+      fact({ text: 'x', turns: [0, 0], supersedes: 'nope' }),
       'unknown_id',
     ],
     [
       'a copy of a known memory',
-      { text: 'likes  TEA.', turns: [2, 2] },
+      fact({ text: 'likes  TEA.', turns: [2, 2] }),
       'duplicate',
     ],
   ] as const)('rejects an add with %s', async (_, item, reason) => {
@@ -82,10 +138,7 @@ describe('extract', () => {
   });
 
   it('rejects the second of two identical adds', async () => {
-    const item = {
-      text: 'Drinks tea daily.',
-      turns: [2, 2] as [number, number],
-    };
+    const item = fact({ text: 'Drinks tea daily.', turns: [2, 2] });
     const extractor = fakeExtractor({ add: [item, item], invalidate: [] });
     const result = await extract({ turns, known: knownMemories, extractor });
     expect(result.add).toEqual([item]);
@@ -119,8 +172,18 @@ describe('extract', () => {
     ]);
   });
 
-  it('throws invalid_extraction on a malformed result', async () => {
-    const extractor = { extract: async () => ({ add: 'nope' }) as never };
+  it.each([
+    ['a malformed result', { add: 'nope' }],
+    [
+      'an add with no kind',
+      { add: [{ text: 'x', turns: [0, 0] }], invalidate: [] },
+    ],
+    [
+      'an add of an unknown kind',
+      { add: [{ text: 'x', kind: 'rule', turns: [0, 0] }], invalidate: [] },
+    ],
+  ])('throws invalid_extraction on %s', async (_, raw) => {
+    const extractor = { extract: async () => raw as never };
     await expect(
       extract({ turns, known: [], extractor }),
     ).rejects.toMatchObject({

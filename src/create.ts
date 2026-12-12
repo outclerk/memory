@@ -1,12 +1,18 @@
 import { forget } from './admin/forget.ts';
 import { type ReembedOptions, reembed } from './admin/reembed.ts';
 import type { Embedder } from './embedding/embedder.ts';
+import type { Episode } from './episode.ts';
 import { MemoryError } from './error.ts';
 import type { Extractor } from './extraction/extractor.ts';
 import type { Memory } from './memory.ts';
 import { history } from './reads/history.ts';
 import { type RecallInput, recall } from './reads/recall.ts';
-import type { ForgetTarget, ScoredMemory, Store } from './store/contract.ts';
+import type {
+  EpisodeQuery,
+  ForgetTarget,
+  ScoredMemory,
+  Store,
+} from './store/contract.ts';
 import { openPostgresStore } from './store/postgres/store.ts';
 import {
   type CaptureInput,
@@ -14,6 +20,7 @@ import {
   capture,
 } from './writes/capture.ts';
 import type { CommitResult } from './writes/commit.ts';
+import { type PinInput, pin } from './writes/pin.ts';
 import { type RewriteInput, rewrite } from './writes/rewrite.ts';
 import { type SaveInput, save } from './writes/save.ts';
 
@@ -29,6 +36,8 @@ export type MemoryOptions = {
   /** For `databaseUrl`: a Postgres schema of its own. Default `public`. */
   readonly schema?: string;
   readonly duplicateSimilarity?: number;
+  /** Characters of pinned text a scope may hold. Default 2,000. */
+  readonly pinnedBudgetChars?: number;
   readonly minSimilarity?: number;
   readonly maxTurns?: number;
   readonly knownLimit?: number;
@@ -38,8 +47,16 @@ export type MemoryClient = {
   capture(input: CaptureInput): Promise<CaptureResult>;
   save(input: SaveInput): Promise<CommitResult>;
   rewrite(input: RewriteInput): Promise<CommitResult>;
+  /** Pins or unpins a memory, as a new version. */
+  pin(input: PinInput): Promise<CommitResult>;
+  /** A scope's pinned memories, for every prompt. Oldest first. */
+  pinned(scope: string): Promise<Memory[]>;
   recall(input: RecallInput): Promise<ScoredMemory[]>;
   history(id: string): Promise<Memory[]>;
+  /** One captured run, with its latest outcome. */
+  episode(id: string): Promise<Episode | undefined>;
+  /** Captured runs of a scope, oldest first. */
+  episodes(query: EpisodeQuery): Promise<Episode[]>;
   forget(target: ForgetTarget): Promise<number>;
   /** Moves every memory to `embedder`, then uses it for everything after. */
   reembed(options: ReembedOptions): Promise<void>;
@@ -77,8 +94,12 @@ export function createMemory(options: MemoryOptions): MemoryClient {
     },
     save: async (input) => save(await context(), input),
     rewrite: async (input) => rewrite(await context(), input),
+    pin: async (input) => pin(await context(), input),
+    pinned: async (scope) => (await store()).pinned(scope),
     recall: async (input) => recall(await context(), input),
     history: async (id) => history(await store(), id),
+    episode: async (id) => (await store()).episode(id),
+    episodes: async (query) => (await store()).episodes(query),
     forget: async (target) => forget(await store(), target),
     reembed: async (reembedOptions) => {
       await reembed(await store(), reembedOptions);

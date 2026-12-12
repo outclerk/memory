@@ -12,6 +12,7 @@ export const MEMORY_PARTITIONS = 16;
 export const TABLES = {
   memories: 'outclerk_memories',
   operations: 'outclerk_memory_operations',
+  episodes: 'outclerk_memory_episodes',
   config: 'outclerk_memory_config',
 } as const;
 
@@ -33,7 +34,7 @@ const partitionsSql = (): string =>
  * creates only what is missing. For apps that run their own migrations.
  */
 export function schemaSql(type: VectorType): string {
-  const { memories, operations, config } = TABLES;
+  const { memories, operations, config, episodes } = TABLES;
   const { column } = type;
   return `
 -- In public, so a store in its own schema still finds the vector types.
@@ -71,10 +72,18 @@ create table if not exists ${memories} (
   primary key (scope, id)
 ) partition by hash (scope);
 ${partitionsSql()}
+-- Added after 0.1.0. Columns added here, not in create table, so a 0.1.0
+-- database gains them on open: its rows become unpinned facts.
+alter table ${memories}
+  add column if not exists kind text not null default 'fact'
+    check (kind in ('fact', 'lesson')),
+  add column if not exists pinned boolean not null default false;
 create index if not exists ${memories}_id_idx on ${memories} (id);
 create index if not exists ${memories}_scope_idx on ${memories} (scope, seq);
 create index if not exists ${memories}_session_idx on ${memories} (source_session);
 create index if not exists ${memories}_supersedes_idx on ${memories} (supersedes);
+create index if not exists ${memories}_pinned_idx on ${memories} (scope, seq)
+  where pinned and invalid_at is null;
 ${embeddingIndexSql(type)};
 
 create table if not exists ${operations} (
@@ -82,5 +91,20 @@ create table if not exists ${operations} (
   scope text not null,
   seen_at timestamptz not null default now()
 );
+
+-- One row per run: the logbook. Written once, never edited.
+create table if not exists ${episodes} (
+  id text primary key,
+  scope text not null,
+  session text not null,
+  at timestamptz not null,
+  summary text not null,
+  shown text[] not null,
+  result text check (result in ('pass', 'fail')),
+  signal text,
+  check ((result is null) = (signal is null))
+);
+create index if not exists ${episodes}_scope_idx on ${episodes} (scope, at);
+create index if not exists ${episodes}_session_idx on ${episodes} (session);
 `;
 }

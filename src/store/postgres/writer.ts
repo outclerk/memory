@@ -2,6 +2,7 @@ import type { TransactionSql } from 'postgres';
 import { assertDims } from '../../embedding/embedder.ts';
 import { MemoryError } from '../../error.ts';
 import type { StoredMemory, StoreWriter } from '../contract.ts';
+import { episodeWrites } from './episodes.ts';
 import { TABLES } from './schema.ts';
 import { toVectorLiteral, type VectorType } from './vector-type.ts';
 
@@ -18,6 +19,7 @@ export function createWriter(
   const operations = tx(TABLES.operations);
 
   return {
+    ...episodeWrites(tx, scope),
     async seen(operationId) {
       const rows = await tx`
         select 1 from ${operations} where operation_id = ${operationId}`;
@@ -78,6 +80,8 @@ function toRow(memory: StoredMemory) {
     id: memory.id,
     scope: memory.scope,
     text: memory.text,
+    kind: memory.kind,
+    pinned: memory.pinned,
     source_by: memory.source.by,
     source_session: memory.source.session,
     source_operation_id: memory.source.operationId,
