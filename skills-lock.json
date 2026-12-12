@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "communication": {
+      "commit": "f643b80d82c765c79237db9923fad01f2a22f06b",
+      "computedHash": "dc3a6a5920589af0e74b0c424b4843a41a57226d96f75b15348efdfbeec95e60",
+      "skillPath": "skills/communication/SKILL.md",
+      "source": "outclerk/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
