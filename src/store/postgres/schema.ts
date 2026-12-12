@@ -2,6 +2,13 @@ import type { VectorType } from './vector-type.ts';
 
 export const SCHEMA_VERSION = 1;
 
+/**
+ * Hash partitions of the memories table. A search reads one partition, so
+ * each HNSW index holds a fraction of the rows, and a big scope crowds out
+ * fewer of a small scope's neighbors. Fixed: changing it means a rebuild.
+ */
+export const MEMORY_PARTITIONS = 16;
+
 export const TABLES = {
   memories: 'outclerk_memories',
   operations: 'outclerk_memory_operations',
@@ -13,6 +20,13 @@ export const EMBEDDING_INDEX = `${TABLES.memories}_embedding_idx`;
 /** The HNSW index search uses. Rebuilt when a reembed swaps the vectors. */
 export const embeddingIndexSql = ({ opclass }: VectorType): string =>
   `create index if not exists ${EMBEDDING_INDEX} on ${TABLES.memories} using hnsw (embedding ${opclass})`;
+
+const partitionsSql = (): string =>
+  Array.from(
+    { length: MEMORY_PARTITIONS },
+    (_, i) =>
+      `create table if not exists ${TABLES.memories}_p${i} partition of ${TABLES.memories} for values with (modulus ${MEMORY_PARTITIONS}, remainder ${i});`,
+  ).join('\n');
 
 /**
  * The tables, for vectors of one type. Safe to run again: every statement
@@ -35,9 +49,13 @@ create table if not exists ${config} (
   next_dims integer
 );
 
+-- Partitioned on scope, so the key must hold it. The writer refuses an id
+-- taken in another scope.
 create table if not exists ${memories} (
-  seq bigint generated always as identity,
-  id text primary key,
+  -- A sequence rather than an identity: Postgres 16 has no identity
+  -- columns on partitioned tables.
+  seq bigserial not null,
+  id text not null,
   scope text not null,
   text text not null,
   source_by text not null check (source_by in ('extraction', 'direct')),
@@ -49,9 +67,11 @@ create table if not exists ${memories} (
   invalid_at timestamptz,
   invalidated_by text,
   supersedes text,
-  embedding ${column} not null
-);
-
+  embedding ${column} not null,
+  primary key (scope, id)
+) partition by hash (scope);
+${partitionsSql()}
+create index if not exists ${memories}_id_idx on ${memories} (id);
 create index if not exists ${memories}_scope_idx on ${memories} (scope, seq);
 create index if not exists ${memories}_session_idx on ${memories} (source_session);
 create index if not exists ${memories}_supersedes_idx on ${memories} (supersedes);

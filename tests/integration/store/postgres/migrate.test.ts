@@ -1,5 +1,6 @@
 import postgres from 'postgres';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MEMORY_PARTITIONS } from '../../../../src/store/postgres/schema.ts';
 import { openPostgresStore } from '../../../../src/store/postgres/store.ts';
 import {
   createTestDatabase,
@@ -49,7 +50,7 @@ const embeddingColumn = () =>
 
 describe('migrate', () => {
   it.each([
-    [1536, 'vector(1536)', 'vector_cosine_ops'],
+    [1536, 'halfvec(1536)', 'halfvec_cosine_ops'],
     [3072, 'halfvec(3072)', 'halfvec_cosine_ops'],
   ])('stores %i dims as %s with an HNSW index', async (dims, type, opclass) => {
     const store = await open(dims);
@@ -64,7 +65,26 @@ describe('migrate', () => {
     const stores = await Promise.all([open(8), open(8), open(8)]);
     await Promise.all(stores.map((s) => s.close()));
     await (await open(8)).close();
-    expect((await embeddingColumn()).type).toBe('vector(8)');
+    expect((await embeddingColumn()).type).toBe('halfvec(8)');
+  });
+
+  it('hash-partitions memories by scope, each partition with its own HNSW index', async () => {
+    await (await open(8)).close();
+    const layout = await inspect(async (sql) => {
+      const [parent] = await sql<{ key: string }[]>`
+        select pg_get_partkeydef('outclerk_memories'::regclass) as key`;
+      const parts = await sql<{ name: string }[]>`
+        select c.relname as name from pg_inherits i
+        join pg_class c on c.oid = i.inhrelid
+        where i.inhparent = 'outclerk_memories'::regclass`;
+      const indexed = await sql<{ n: number }[]>`
+        select count(*)::int as n from pg_indexes
+        where tablename like 'outclerk_memories_p%' and indexdef like '%USING hnsw%'`;
+      return { key: parent?.key, parts: parts.length, hnsw: indexed[0]?.n };
+    });
+    expect(layout.key).toBe('HASH (scope)');
+    expect(layout.parts).toBe(MEMORY_PARTITIONS);
+    expect(layout.hnsw).toBe(MEMORY_PARTITIONS);
   });
 
   it('probes the model for its size when the embedder does not declare it', async () => {
@@ -77,7 +97,7 @@ describe('migrate', () => {
     });
     await store.close();
     expect(embed).toHaveBeenCalledTimes(1);
-    expect((await embeddingColumn()).type).toBe('vector(3)');
+    expect((await embeddingColumn()).type).toBe('halfvec(3)');
   });
 
   it('refuses to start in manual mode before the schema exists', async () => {
