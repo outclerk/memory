@@ -16,6 +16,8 @@ section is its release notes.
 - `capture` reads tool calls too (`role: 'tool'`), so an agent learns how a
   project builds, where things live and what fixed a failure. Secrets a tool
   printed are never kept. A long run keeps its task and its latest turns.
+- A turn's `at` dates it for extraction, so "next Friday" is saved as the
+  date it meant, not words that go stale.
 - `recall` finds memories by meaning, as of now or any past date, with
   direct saves ranked ahead of extracted ones on a near tie.
 - `history` shows every version of a memory; `forget` deletes one with all
