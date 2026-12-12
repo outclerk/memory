@@ -12,27 +12,37 @@ type Providers = Pick<MemoryOptions, 'embedder' | 'extractor'>;
 
 const OPENAI_DEFAULTS = {
   embedding: 'text-embedding-3-small',
-  extraction: 'gpt-5-mini',
+  extraction: 'gpt-5.4-mini',
 } as const;
 
 const PROVIDERS: Readonly<Record<string, (env: Env) => Providers>> = {
   openai: (env) => ({
     embedder: openAICompatible.embedder({
       model: env.MEMORY_EMBEDDING_MODEL ?? OPENAI_DEFAULTS.embedding,
+      ...key(env.OPENAI_API_KEY),
       ...baseURL(env),
     }),
     extractor: openAICompatible.extractor({
       model: env.MEMORY_EXTRACTION_MODEL ?? OPENAI_DEFAULTS.extraction,
+      ...key(env.OPENAI_API_KEY),
       ...baseURL(env),
     }),
   }),
   novita: (env) => ({
-    embedder: novita.embedder(model(env.MEMORY_EMBEDDING_MODEL)),
-    extractor: novita.extractor(model(env.MEMORY_EXTRACTION_MODEL)),
+    embedder: novita.embedder({
+      ...model(env.MEMORY_EMBEDDING_MODEL),
+      ...key(env.NOVITA_API_KEY),
+    }),
+    extractor: novita.extractor({
+      ...model(env.MEMORY_EXTRACTION_MODEL),
+      ...key(env.NOVITA_API_KEY),
+    }),
   }),
 };
 
 const model = (value: string | undefined) => (value ? { model: value } : {});
+/** The key from the env given, not always `process.env`. */
+const key = (value: string | undefined) => (value ? { apiKey: value } : {});
 const baseURL = (env: Env) =>
   env.OPENAI_BASE_URL ? { baseURL: env.OPENAI_BASE_URL } : {};
 
@@ -53,6 +63,15 @@ export function memoryFromEnv(env: Env = process.env): MemoryClient {
       'Set DATABASE_URL to a Postgres with pgvector.',
     );
   }
+  const migrate = env.MEMORY_MIGRATE === 'manual' ? 'manual' : 'auto';
+  return createMemory({ databaseUrl, migrate, ...providersFromEnv(env) });
+}
+
+/**
+ * The embedder and extractor the environment picks: `MEMORY_PROVIDER`, or
+ * whichever key is set, with the model overrides above.
+ */
+export function providersFromEnv(env: Env = process.env): Providers {
   const name = env.MEMORY_PROVIDER ?? defaultProvider(env);
   const providers = PROVIDERS[name];
   if (!providers) {
@@ -61,8 +80,7 @@ export function memoryFromEnv(env: Env = process.env): MemoryClient {
       `MEMORY_PROVIDER "${name}" is not one of: ${Object.keys(PROVIDERS).join(', ')}.`,
     );
   }
-  const migrate = env.MEMORY_MIGRATE === 'manual' ? 'manual' : 'auto';
-  return createMemory({ databaseUrl, migrate, ...providers(env) });
+  return providers(env);
 }
 
 function defaultProvider(env: Env): string {

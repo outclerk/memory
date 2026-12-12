@@ -65,7 +65,7 @@ import { openAICompatible } from '@outclerk/memory/providers/openai';
 const memory = createMemory({
   databaseUrl: process.env.DATABASE_URL,
   embedder: openAICompatible.embedder({ model: 'text-embedding-3-small' }),
-  extractor: openAICompatible.extractor({ model: 'gpt-5-mini' }),
+  extractor: openAICompatible.extractor({ model: 'gpt-5.4-mini' }),
 });
 ```
 
