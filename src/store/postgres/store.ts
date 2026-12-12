@@ -6,7 +6,12 @@ import {
 } from '../../embedding/embedder.ts';
 import { MemoryError } from '../../error.ts';
 import type { ForgetTarget, Store } from '../contract.ts';
-import { assertSchema, claimEmbedder, migrate } from './migrate.ts';
+import {
+  assertSameEmbedder,
+  assertSchema,
+  claimEmbedder,
+  migrate,
+} from './migrate.ts';
 import { createReembed } from './reembed.ts';
 import { type MemoryRow, memoryColumns, toMemory, validAt } from './rows.ts';
 import { TABLES } from './schema.ts';
@@ -66,6 +71,7 @@ export async function openPostgresStore(
   const sql = connect(options);
   try {
     const type = vectorTypeFor(await resolveDims(options.embedder));
+    await assertSameEmbedder(sql, options.embedder.id, type.dims);
     if (options.migrate === 'manual') await assertSchema(sql);
     else await migrate(sql, type, options.schema);
     await claimEmbedder(sql, options.embedder.id, type.dims);

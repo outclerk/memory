@@ -56,8 +56,24 @@ export async function claimEmbedder(
     on conflict (singleton) do nothing
     returning embedder_id`;
   if (claimed.length > 0) return;
+  await assertSameEmbedder(sql, embedderId, dims);
+}
+
+/**
+ * Refuses an embedder other than the one the stored vectors came from. Runs
+ * before migrating too: the tables a migration would build for another size
+ * clash with the ones already there, and fail with a less useful error.
+ */
+export async function assertSameEmbedder(
+  sql: Sql,
+  embedderId: string,
+  dims: number,
+): Promise<void> {
+  const [exists] = await sql<{ found: string | null }[]>`
+    select to_regclass(${TABLES.config}) as found`;
+  if (!exists?.found) return;
   const [held] = await sql<{ embedder_id: string; dims: number }[]>`
-    select embedder_id, dims from ${config}`;
+    select embedder_id, dims from ${sql(TABLES.config)}`;
   if (held && (held.embedder_id !== embedderId || held.dims !== dims)) {
     throw new MemoryError(
       'embedder_mismatch',

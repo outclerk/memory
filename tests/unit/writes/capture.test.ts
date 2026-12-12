@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { Embedder } from '../../../src/embedding/embedder.ts';
 import type {
   Extraction,
   Extractor,
@@ -8,24 +7,9 @@ import type { Memory, Turn } from '../../../src/memory.ts';
 import { createInMemoryStore } from '../../../src/store/in-memory.ts';
 import { capture } from '../../../src/writes/capture.ts';
 import { save } from '../../../src/writes/save.ts';
+import { wordEmbedder } from '../embedding/words.ts';
 
 const DIMS = 64;
-
-/** Each word lands in one bucket, so texts that share words come out close. */
-const wordEmbedder: Embedder = {
-  id: 'words',
-  dims: DIMS,
-  embed: async (texts) =>
-    texts.map((text) => {
-      const vector = new Array<number>(DIMS).fill(0);
-      for (const word of text.toLowerCase().match(/\w+/g) ?? []) {
-        let h = 0;
-        for (const c of word) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-        vector[h % DIMS] = (vector[h % DIMS] ?? 0) + 1;
-      }
-      return vector;
-    }),
-};
 
 type Call = { turns: readonly Turn[]; known: readonly Memory[] };
 
@@ -47,7 +31,7 @@ const setup = (extractor: Extractor, maxTurns?: number) => {
   const store = createInMemoryStore({ dims: DIMS });
   const context = {
     store,
-    embedder: wordEmbedder,
+    embedder: wordEmbedder(DIMS),
     extractor,
     ...(maxTurns ? { maxTurns } : {}),
   };
