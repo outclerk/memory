@@ -1,7 +1,12 @@
-/** One message of a conversation, as handed to `capture`. */
+/**
+ * One step of a conversation, as handed to `capture`: a message, or a tool
+ * the agent called with what came back.
+ */
 export type Turn = {
-  readonly role: 'user' | 'assistant';
+  readonly role: 'user' | 'assistant' | 'tool';
   readonly text: string;
+  /** For a tool turn: the tool's name. */
+  readonly tool?: string;
   readonly at?: Date;
 };
 

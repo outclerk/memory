@@ -9,8 +9,13 @@ import {
   type WriteContext,
 } from './commit.ts';
 
-/** Turns read per capture. Older turns of a long session are left out. */
-export const DEFAULT_MAX_TURNS = 40;
+/**
+ * Turns read per capture. A long run keeps its first turn, the task, and
+ * its latest; the middle is left out.
+ */
+export const DEFAULT_MAX_TURNS = 60;
+/** Text embedded to find known memories: the end of the run, where it lands. */
+const KNOWN_QUERY_CHARS = 4_000;
 /** Known memories shown to the extractor, closest to the turns first. */
 export const DEFAULT_KNOWN_LIMIT = 20;
 
@@ -50,11 +55,11 @@ export async function capture(
 ): Promise<CaptureResult> {
   assertNonEmpty({ scope: input.scope, operationId: input.operationId });
   if (await alreadyApplied(context.store, input)) return NOTHING;
-  const offset = Math.max(
-    0,
-    input.turns.length - (context.maxTurns ?? DEFAULT_MAX_TURNS),
+  const kept = keptIndexes(
+    input.turns.length,
+    context.maxTurns ?? DEFAULT_MAX_TURNS,
   );
-  const turns = input.turns.slice(offset);
+  const turns = kept.map((i) => input.turns[i] as Turn);
   if (turns.length === 0) return NOTHING;
 
   const known = await knownMemories(context, input.scope, turns);
@@ -70,7 +75,7 @@ export async function capture(
     by: 'extraction',
     add: extraction.add.map((a) => ({
       text: a.text,
-      turns: shift(a.turns, offset),
+      turns: toCallerTurns(a.turns, kept),
       ...(a.supersedes ? { supersedes: a.supersedes } : {}),
     })),
     invalidate: extraction.invalidate.map((i) => i.id),
@@ -84,8 +89,9 @@ async function knownMemories(
   scope: string,
   turns: readonly Turn[],
 ) {
+  const text = turns.map((t) => t.text).join('\n');
   const [embedding] = await context.embedder.embed([
-    turns.map((t) => t.text).join('\n'),
+    text.slice(-KNOWN_QUERY_CHARS),
   ]);
   if (!embedding) return [];
   const hits = await context.store.search({
@@ -96,8 +102,15 @@ async function knownMemories(
   return hits.map((hit) => hit.memory);
 }
 
-/** Turn ranges from the slice the extractor saw, back to the caller's turns. */
-const shift = ([from, to]: TurnRange, offset: number): TurnRange => [
-  from + offset,
-  to + offset,
-];
+/** Which turns the extractor sees: all, or the first and the latest. */
+function keptIndexes(count: number, max: number): number[] {
+  const all = Array.from({ length: count }, (_, i) => i);
+  if (count <= max) return all;
+  return [0, ...all.slice(count - (max - 1))];
+}
+
+/** A range in what the extractor saw, as indexes into the caller's turns. */
+const toCallerTurns = (
+  [from, to]: TurnRange,
+  kept: readonly number[],
+): TurnRange => [kept[from] ?? from, kept[to] ?? to];
