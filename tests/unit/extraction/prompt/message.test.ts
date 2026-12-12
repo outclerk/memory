@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  EXTRACTION_SYSTEM_PROMPT,
-  extractionUserMessage,
-} from '../../../src/extraction/prompt.ts';
-import type { Memory } from '../../../src/memory.ts';
+import { extractionUserMessage } from '../../../../src/extraction/prompt/message.ts';
+import type { Memory } from '../../../../src/memory.ts';
 
 const known: Memory = {
   id: 'm1',
@@ -32,7 +29,38 @@ describe('extractionUserMessage', () => {
     expect(extractionUserMessage([], [known])).toContain(
       '- id m1: Deploys on Fridays.',
     );
-    expect(extractionUserMessage([], [])).toContain('Known memories:\n(none)');
+    expect(extractionUserMessage([], [])).toContain(
+      '<known_memories>\n(none)\n</known_memories>',
+    );
+  });
+
+  it('dates a turn that has a time, with its weekday', () => {
+    const message = extractionUserMessage(
+      [
+        {
+          role: 'user',
+          text: 'We ship next Friday.',
+          at: new Date('2026-03-10T15:00:00Z'),
+        },
+      ],
+      [],
+    );
+    expect(message).toContain(
+      '[0] user (2026-03-10 Tue): We ship next Friday.',
+    );
+  });
+
+  it('fences the known memories and the conversation as data', () => {
+    const message = extractionUserMessage(
+      [{ role: 'user', text: 'Hi.' }],
+      [known],
+    );
+    expect(message).toMatch(
+      /<known_memories>\n- id m1: [^\n]+\n<\/known_memories>/,
+    );
+    expect(message).toMatch(
+      /<conversation>\n\[0\] user: Hi\.\n<\/conversation>/,
+    );
   });
 
   it('cuts a very long turn and marks the cut', () => {
@@ -42,12 +70,5 @@ describe('extractionUserMessage', () => {
     );
     expect(message.length).toBeLessThan(5_000);
     expect(message).toContain('[truncated]');
-  });
-});
-
-describe('EXTRACTION_SYSTEM_PROMPT', () => {
-  it('explains tool turns and forbids keeping secrets from them', () => {
-    expect(EXTRACTION_SYSTEM_PROMPT).toMatch(/tool turns/i);
-    expect(EXTRACTION_SYSTEM_PROMPT).toMatch(/never remember secrets/i);
   });
 });

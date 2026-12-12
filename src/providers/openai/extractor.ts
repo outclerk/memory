@@ -5,7 +5,7 @@ import {
   EXTRACTION_JSON_SCHEMA,
   EXTRACTION_SYSTEM_PROMPT,
   extractionUserMessage,
-} from '../../extraction/prompt.ts';
+} from '../../extraction/prompt/index.ts';
 import { type ClientOptions, createClient } from './client.ts';
 
 export type OpenAICompatibleExtractorOptions = ClientOptions & {

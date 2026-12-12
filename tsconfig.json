@@ -14,5 +14,5 @@
     "rewriteRelativeImportExtensions": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "*.mts"]
+  "include": ["src", "tests", "evals", "*.mts", "*.ts"]
 }
