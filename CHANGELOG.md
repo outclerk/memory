@@ -7,6 +7,8 @@ section is its release notes.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 ### Added
 
 - `createMemory` and `createMemory.fromEnv()`: memory on Postgres with

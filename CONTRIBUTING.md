@@ -45,3 +45,8 @@ yarn eval
 The rules are in [AGENTS.md](AGENTS.md). In short: yarn only, no file over
 300 lines, tests mirror `src/`, and the library knows nothing about any one
 app. A new model provider is a new folder in `src/providers/`.
+
+## Releasing
+
+Maintainers publish new versions with the steps in
+[RELEASING.md](RELEASING.md).
