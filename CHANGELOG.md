@@ -7,6 +7,8 @@ section is its release notes.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
 ### Added
 
 - Every memory has a `kind`: a `fact` (what is true) or a `lesson` (what to
