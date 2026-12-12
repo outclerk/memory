@@ -1,0 +1,108 @@
+import { forget } from './admin/forget.ts';
+import { type ReembedOptions, reembed } from './admin/reembed.ts';
+import type { Embedder } from './embedding/embedder.ts';
+import { MemoryError } from './error.ts';
+import type { Extractor } from './extraction/extractor.ts';
+import type { Memory } from './memory.ts';
+import { history } from './reads/history.ts';
+import { type RecallInput, recall } from './reads/recall.ts';
+import type { ForgetTarget, ScoredMemory, Store } from './store/contract.ts';
+import { openPostgresStore } from './store/postgres/store.ts';
+import {
+  type CaptureInput,
+  type CaptureResult,
+  capture,
+} from './writes/capture.ts';
+import type { CommitResult } from './writes/commit.ts';
+import { type RewriteInput, rewrite } from './writes/rewrite.ts';
+import { type SaveInput, save } from './writes/save.ts';
+
+export type MemoryOptions = {
+  readonly embedder: Embedder;
+  /** Needed by `capture`. Without one, only direct saves are possible. */
+  readonly extractor?: Extractor;
+  /** Where memories live: a Postgres URL, or a store you opened yourself. */
+  readonly databaseUrl?: string;
+  readonly store?: Store;
+  /** For `databaseUrl`. Default `auto`: create missing tables on first use. */
+  readonly migrate?: 'auto' | 'manual';
+  readonly duplicateSimilarity?: number;
+  readonly minSimilarity?: number;
+  readonly maxTurns?: number;
+  readonly knownLimit?: number;
+};
+
+export type MemoryClient = {
+  capture(input: CaptureInput): Promise<CaptureResult>;
+  save(input: SaveInput): Promise<CommitResult>;
+  rewrite(input: RewriteInput): Promise<CommitResult>;
+  recall(input: RecallInput): Promise<ScoredMemory[]>;
+  history(id: string): Promise<Memory[]>;
+  forget(target: ForgetTarget): Promise<number>;
+  /** Moves every memory to `embedder`, then uses it for everything after. */
+  reembed(options: ReembedOptions): Promise<void>;
+  /** Creates missing tables now, instead of on first use. */
+  migrate(): Promise<void>;
+  close(): Promise<void>;
+};
+
+/**
+ * The memory library, ready to use. Connects on first use, so creating it
+ * never fails on a database that is still starting.
+ */
+export function createMemory(options: MemoryOptions): MemoryClient {
+  if (!options.store && !options.databaseUrl) {
+    throw new MemoryError('invalid_input', 'Pass databaseUrl or store.');
+  }
+  let embedder = options.embedder;
+  let opening: Promise<Store> | undefined;
+  const store = (): Promise<Store> => {
+    opening ??= open(options, embedder).catch((error: unknown) => {
+      opening = undefined; // the next call tries again
+      throw error;
+    });
+    return opening;
+  };
+  const context = async () => ({ ...options, store: await store(), embedder });
+
+  return {
+    capture: async (input) => {
+      const { extractor } = options;
+      if (!extractor) {
+        throw new MemoryError('invalid_input', 'capture needs an extractor.');
+      }
+      return capture({ ...(await context()), extractor }, input);
+    },
+    save: async (input) => save(await context(), input),
+    rewrite: async (input) => rewrite(await context(), input),
+    recall: async (input) => recall(await context(), input),
+    history: async (id) => history(await store(), id),
+    forget: async (target) => forget(await store(), target),
+    reembed: async (reembedOptions) => {
+      await reembed(await store(), reembedOptions);
+      embedder = reembedOptions.embedder;
+    },
+    migrate: async () => {
+      if (options.store || options.migrate !== 'manual') {
+        await store();
+        return;
+      }
+      const url = options.databaseUrl ?? '';
+      await (await openPostgresStore({ databaseUrl: url, embedder })).close();
+    },
+    close: async () => {
+      const current = opening;
+      opening = undefined;
+      if (current) await (await current).close();
+    },
+  };
+}
+
+function open(options: MemoryOptions, embedder: Embedder): Promise<Store> {
+  if (options.store) return Promise.resolve(options.store);
+  return openPostgresStore({
+    databaseUrl: options.databaseUrl ?? '',
+    embedder,
+    ...(options.migrate ? { migrate: options.migrate } : {}),
+  });
+}

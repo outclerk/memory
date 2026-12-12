@@ -1,3 +1,11 @@
+import { createMemory as create } from './create.ts';
+import { memoryFromEnv } from './env.ts';
+
+/** `createMemory(options)`, or `createMemory.fromEnv()` for zero config. */
+export const createMemory = Object.assign(create, { fromEnv: memoryFromEnv });
+
+export type { ReembedOptions, ReembedProgress } from './admin/reembed.ts';
+export type { MemoryClient, MemoryOptions } from './create.ts';
 export type { Embedder } from './embedding/embedder.ts';
 export { MemoryError, type MemoryErrorCode } from './error.ts';
 export {
@@ -14,14 +22,19 @@ export type {
   Extractor,
 } from './extraction/extractor.ts';
 export type { Memory, MemorySource, Turn, TurnRange } from './memory.ts';
+export type { RecallInput } from './reads/recall.ts';
 export { renderMemories } from './render.ts';
 export type {
   ForgetTarget,
   Invalidation,
+  PendingText,
+  ReembeddedVector,
+  ReembedTarget,
   ScoredMemory,
   SearchQuery,
   Store,
   StoredMemory,
+  StoreReembed,
   StoreWriter,
 } from './store/contract.ts';
 export { createInMemoryStore } from './store/in-memory.ts';
@@ -31,3 +44,7 @@ export {
   type PostgresStoreOptions,
 } from './store/postgres/store.ts';
 export { vectorTypeFor } from './store/postgres/vector-type.ts';
+export type { CaptureInput, CaptureResult } from './writes/capture.ts';
+export type { CommitResult } from './writes/commit.ts';
+export type { RewriteInput } from './writes/rewrite.ts';
+export type { SaveInput } from './writes/save.ts';

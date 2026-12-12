@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { Embedder } from '../../embedding/embedder.ts';
 import { MemoryError } from '../../error.ts';
+import { type ClientOptions, createClient } from './client.ts';
 
-const OPENAI_BASE_URL = 'https://api.openai.com/v1';
 /** Inputs per request. OpenAI accepts 2,048; smaller keeps bodies modest. */
 const BATCH_SIZE = 128;
 
@@ -13,17 +13,10 @@ const KNOWN_DIMS: Readonly<Record<string, number>> = {
   'text-embedding-ada-002': 1536,
 };
 
-export type OpenAICompatibleEmbedderOptions = {
+export type OpenAICompatibleEmbedderOptions = ClientOptions & {
   readonly model: string;
-  /** Default: `OPENAI_API_KEY`. */
-  readonly apiKey?: string;
-  /** Any OpenAI-compatible API. Default: OpenAI's. */
-  readonly baseURL?: string;
   /** The model's vector size. Omitted: known models, else probed on open. */
   readonly dims?: number;
-  /** Names the provider in the embedder id. Default: `openai`. */
-  readonly provider?: string;
-  readonly fetch?: typeof fetch;
 };
 
 const responseSchema = z.object({
@@ -36,18 +29,30 @@ const responseSchema = z.object({
 export function openAICompatibleEmbedder(
   options: OpenAICompatibleEmbedderOptions,
 ): Embedder {
-  const provider = options.provider ?? 'openai';
-  const apiKey = options.apiKey ?? process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    throw new MemoryError(
-      'invalid_input',
-      `No API key for ${provider}: pass apiKey, or set OPENAI_API_KEY.`,
-    );
-  }
+  const client = createClient(options);
   const dims = options.dims ?? KNOWN_DIMS[options.model];
-  const request = createRequest({ ...options, apiKey, provider });
+
+  const request = async (input: readonly string[]): Promise<number[][]> => {
+    const body = await client.post(
+      '/embeddings',
+      { model: options.model, input },
+      'embedder_failed',
+    );
+    const parsed = responseSchema.safeParse(body);
+    if (!parsed.success || parsed.data.data.length !== input.length) {
+      throw new MemoryError(
+        'embedder_failed',
+        `${client.provider} /embeddings: unexpected response shape.`,
+        { cause: parsed.error },
+      );
+    }
+    return [...parsed.data.data]
+      .sort((a, b) => a.index - b.index)
+      .map((item) => item.embedding);
+  };
+
   return {
-    id: `${provider}:${options.model}`,
+    id: `${client.provider}:${options.model}`,
     ...(dims === undefined ? {} : { dims }),
     async embed(texts) {
       const vectors: number[][] = [];
@@ -58,47 +63,5 @@ export function openAICompatibleEmbedder(
       }
       return vectors;
     },
-  };
-}
-
-type RequestOptions = OpenAICompatibleEmbedderOptions & {
-  readonly apiKey: string;
-  readonly provider: string;
-};
-
-function createRequest(options: RequestOptions) {
-  const url = `${(options.baseURL ?? OPENAI_BASE_URL).replace(/\/+$/, '')}/embeddings`;
-  const send = options.fetch ?? fetch;
-  const fail = (message: string, cause?: unknown) =>
-    new MemoryError(
-      'embedder_failed',
-      `${options.provider} embeddings: ${message}`,
-      {
-        cause,
-      },
-    );
-
-  return async (input: readonly string[]): Promise<number[][]> => {
-    const response = await send(url, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${options.apiKey}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({ model: options.model, input }),
-    }).catch((cause: unknown) => {
-      throw fail('the request did not complete.', cause);
-    });
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '');
-      throw fail(`HTTP ${response.status}. ${detail.slice(0, 500)}`);
-    }
-    const parsed = responseSchema.safeParse(await response.json());
-    if (!parsed.success || parsed.data.data.length !== input.length) {
-      throw fail('unexpected response shape.', parsed.error);
-    }
-    return [...parsed.data.data]
-      .sort((a, b) => a.index - b.index)
-      .map((item) => item.embedding);
   };
 }

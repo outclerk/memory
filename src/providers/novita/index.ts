@@ -1,7 +1,10 @@
-import { type NovitaEmbedderOptions, novitaEmbedder } from './embedder.ts';
+import { novitaEmbedder } from './embedder.ts';
+import { novitaExtractor } from './extractor.ts';
+import type { NovitaOptions } from './options.ts';
 
-export type { NovitaEmbedderOptions } from './embedder.ts';
+export type { NovitaOptions } from './options.ts';
 
 export const novita = {
-  embedder: (options?: NovitaEmbedderOptions) => novitaEmbedder(options),
+  embedder: (options?: NovitaOptions) => novitaEmbedder(options),
+  extractor: (options?: NovitaOptions) => novitaExtractor(options),
 };
