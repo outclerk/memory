@@ -13,10 +13,15 @@ const INSTALL_HINT =
  * Creates whatever is missing. Many processes may start at once, so they
  * take turns on one advisory lock.
  */
-export async function migrate(sql: Sql, type: VectorType): Promise<void> {
+export async function migrate(
+  sql: Sql,
+  type: VectorType,
+  schema?: string,
+): Promise<void> {
   await assertPgvectorAvailable(sql);
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${MIGRATE_LOCK}, 0))`;
+    if (schema) await tx`create schema if not exists ${tx(schema)}`;
     await tx.unsafe(schemaSql(type));
   });
   await assertPgvectorVersion(sql);

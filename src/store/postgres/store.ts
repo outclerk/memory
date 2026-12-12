@@ -28,10 +28,33 @@ export type PostgresStoreOptions = {
   readonly migrate?: 'auto' | 'manual';
   /** Connection pool size. Default 10. */
   readonly maxConnections?: number;
+  /**
+   * A Postgres schema of its own for the tables, created when missing.
+   * Default: `public`. Set it when another tool (Prisma, say) manages
+   * `public` and would see these tables as drift.
+   */
+  readonly schema?: string;
 };
 
 const DEFAULT_MAX_CONNECTIONS = 10;
 const SCOPE_LOCK_PREFIX = 'outclerk_memory:scope:';
+const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+
+function connect(options: PostgresStoreOptions): Sql {
+  const { schema } = options;
+  if (schema !== undefined && !SCHEMA_NAME.test(schema)) {
+    throw new MemoryError(
+      'invalid_input',
+      `Schema "${schema}" must be lowercase letters, digits and underscores.`,
+    );
+  }
+  return postgres(options.databaseUrl, {
+    max: options.maxConnections ?? DEFAULT_MAX_CONNECTIONS,
+    onnotice: () => {},
+    // Every unqualified name then means this schema; pgvector stays in public.
+    ...(schema ? { connection: { search_path: `${schema}, public` } } : {}),
+  });
+}
 
 /**
  * Opens a store on Postgres with pgvector: connects, checks pgvector,
@@ -40,14 +63,11 @@ const SCOPE_LOCK_PREFIX = 'outclerk_memory:scope:';
 export async function openPostgresStore(
   options: PostgresStoreOptions,
 ): Promise<Store> {
-  const sql = postgres(options.databaseUrl, {
-    max: options.maxConnections ?? DEFAULT_MAX_CONNECTIONS,
-    onnotice: () => {},
-  });
+  const sql = connect(options);
   try {
     const type = vectorTypeFor(await resolveDims(options.embedder));
     if (options.migrate === 'manual') await assertSchema(sql);
-    else await migrate(sql, type);
+    else await migrate(sql, type, options.schema);
     await claimEmbedder(sql, options.embedder.id, type.dims);
     return createPostgresStore(sql, type);
   } catch (error) {
@@ -75,7 +95,8 @@ function createPostgresStore(sql: Sql, initialType: VectorType): Store {
       // A transaction lock: Postgres releases it on commit or rollback, and
       // it holds across every process that shares the database.
       const result = await sql.begin(async (tx) => {
-        await tx`select pg_advisory_xact_lock(hashtextextended(${SCOPE_LOCK_PREFIX + scope}, 0))`;
+        // Keyed by schema too: two schemas are two stores.
+        await tx`select pg_advisory_xact_lock(hashtextextended(${SCOPE_LOCK_PREFIX} || current_schema() || ':' || ${scope}, 0))`;
         return work(createWriter(tx, scope, type));
       });
       return result as Awaited<ReturnType<typeof work>>;

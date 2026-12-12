@@ -22,7 +22,8 @@ export function schemaSql(type: VectorType): string {
   const { memories, operations, config } = TABLES;
   const { column } = type;
   return `
-create extension if not exists vector;
+-- In public, so a store in its own schema still finds the vector types.
+create extension if not exists vector with schema public;
 
 create table if not exists ${config} (
   singleton boolean primary key default true check (singleton),

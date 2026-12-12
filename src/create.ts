@@ -26,6 +26,8 @@ export type MemoryOptions = {
   readonly store?: Store;
   /** For `databaseUrl`. Default `auto`: create missing tables on first use. */
   readonly migrate?: 'auto' | 'manual';
+  /** For `databaseUrl`: a Postgres schema of its own. Default `public`. */
+  readonly schema?: string;
   readonly duplicateSimilarity?: number;
   readonly minSimilarity?: number;
   readonly maxTurns?: number;
@@ -88,7 +90,10 @@ export function createMemory(options: MemoryOptions): MemoryClient {
         return;
       }
       const url = options.databaseUrl ?? '';
-      await (await openPostgresStore({ databaseUrl: url, embedder })).close();
+      const schema = options.schema ? { schema: options.schema } : {};
+      await (
+        await openPostgresStore({ databaseUrl: url, embedder, ...schema })
+      ).close();
     },
     close: async () => {
       const current = opening;
@@ -104,5 +109,6 @@ function open(options: MemoryOptions, embedder: Embedder): Promise<Store> {
     databaseUrl: options.databaseUrl ?? '',
     embedder,
     ...(options.migrate ? { migrate: options.migrate } : {}),
+    ...(options.schema ? { schema: options.schema } : {}),
   });
 }
