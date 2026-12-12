@@ -1,12 +1,35 @@
 {
   "name": "@outclerk/memory",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Long-term memory for agents on Postgres and pgvector.",
-  "type": "module",
-  "license": "UNLICENSED",
-  "files": [
-    "dist"
+  "keywords": [
+    "agents",
+    "ai",
+    "llm",
+    "memory",
+    "pgvector",
+    "postgres",
+    "rag",
+    "embeddings"
   ],
+  "homepage": "https://github.com/outclerk/memory#readme",
+  "bugs": "https://github.com/outclerk/memory/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/outclerk/memory.git"
+  },
+  "type": "module",
+  "license": "MIT",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -19,6 +42,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepack": "yarn build",
     "ts:check": "tsc --noEmit",
     "lint": "biome check",
     "format": "biome format --write",

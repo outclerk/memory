@@ -1,0 +1,25 @@
+# Changelog
+
+What changed for people using `@outclerk/memory`, newest first. The format is
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each release's
+section is its release notes.
+
+## [Unreleased]
+
+### Added
+
+- `createMemory` and `createMemory.fromEnv()`: memory on Postgres with
+  pgvector from a database URL and a model provider.
+- `capture` extracts memories from a conversation; `save` keeps one word for
+  word; `rewrite` corrects one and keeps the old version.
+- `recall` finds memories by meaning, as of now or any past date, with
+  direct saves ranked ahead of extracted ones on a near tie.
+- `history` shows every version of a memory; `forget` deletes one with all
+  its versions, a session, or a scope.
+- `reembed` moves every memory to a new embedder while recall keeps working.
+- Writes are idempotent per `operationId`, and writes to one scope never
+  interleave, across processes.
+- Providers for OpenAI, any OpenAI-compatible API, and Novita.
+- `renderMemories` puts memories in a prompt, fenced and labeled as data.
+- `schema` option keeps the tables in a Postgres schema of their own.
