@@ -79,6 +79,73 @@ changes nothing. Writes to one scope never interleave, across processes.
 `scope` means nothing to the library. Build it from whatever your app shares
 memory by: a user, a team, an agent role.
 
+### Examples
+
+```ts
+// Remember what matters from a finished conversation.
+const captured = await memory.capture({
+  scope: 'user:42',
+  session: 'chat-7',
+  operationId: 'chat-7:turn-12', // the same id again changes nothing
+  turns: [
+    { role: 'user', text: 'Ship the billing page on Friday, not Monday.' },
+    { role: 'assistant', text: 'Got it, Friday.' },
+  ],
+});
+captured.added;    // new memories
+captured.skipped;  // repeats of what was already known
+captured.rejected; // what the extractor proposed and the lib refused
+
+// Keep one fact, word for word.
+const saved = await memory.save({
+  scope: 'user:42',
+  session: 'chat-7',
+  operationId: 'chat-7:save-1',
+  text: 'Prefers replies in Portuguese.',
+});
+const [fact] = saved.added;
+
+// Correct it. The old wording stays in its history.
+const rewritten = await memory.rewrite({
+  id: fact.id,
+  text: 'Prefers replies in English.',
+  session: 'chat-9',
+  operationId: 'chat-9:rewrite-1',
+});
+
+// Recall what is true now, or what was true on a date.
+const now = await memory.recall({ scope: 'user:42', query: 'reply language' });
+const then = await memory.recall({
+  scope: 'user:42',
+  query: 'reply language',
+  asOf: new Date('2026-12-01'),
+  limit: 3,
+  prefer: 'none', // rank by similarity alone, not direct saves first
+});
+now[0]?.memory.text;  // 'Prefers replies in English.'
+now[0]?.similarity;   // 0 to 1
+
+// Every version of a memory, oldest first.
+const versions = await memory.history(rewritten.added[0].id);
+
+// Delete for good: one memory with all its versions, a session, or a scope.
+await memory.forget({ id: fact.id });
+await memory.forget({ session: 'chat-7' });
+await memory.forget({ scope: 'user:42' });
+
+// Move to another embedder while recall keeps working, then switch.
+import { novita } from '@outclerk/memory/providers/novita';
+await memory.reembed({
+  embedder: novita.embedder(),
+  onProgress: ({ done }) => console.log(`${done} re-embedded`),
+});
+
+// Put recalled memories in a prompt, fenced and labeled as data.
+const block = renderMemories(now.map((hit) => hit.memory));
+
+await memory.close();
+```
+
 ## Safety
 
 Recalled memories are data written partly by models from user input. Render
