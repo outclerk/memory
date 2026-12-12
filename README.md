@@ -1,5 +1,7 @@
 # @outclerk/memory
 
+[![npm](https://img.shields.io/npm/v/@outclerk/memory)](https://www.npmjs.com/package/@outclerk/memory)
+
 Long-term memory for agents, on Postgres and pgvector. Give it a database URL
 and a model provider.
 
