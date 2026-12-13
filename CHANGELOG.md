@@ -7,6 +7,8 @@ section is its release notes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
 ### Added
 
 - `recallEpisodes({ scope, query, limit?, sessions?, exclude? })`: find past
