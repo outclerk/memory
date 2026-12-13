@@ -16,7 +16,7 @@ export type ReembedOptions = {
 };
 
 /**
- * Moves every memory to a new embedder while recall keeps working on the
+ * Moves every memory, and every episode summary, to a new embedder while recall keeps working on the
  * old vectors. Safe to stop and run again: it resumes where it left off.
  * Run it in the background; the switch happens at the end, in one step.
  */
@@ -44,7 +44,11 @@ export async function reembed(
         );
       }
       await store.reembed.fill(
-        batch.map((m, i) => ({ id: m.id, embedding: vectors[i] ?? [] })),
+        batch.map(({ kind, id }, i) => ({
+          kind,
+          id,
+          embedding: vectors[i] ?? [],
+        })),
       );
       done += batch.length;
       options.onProgress?.({ done });

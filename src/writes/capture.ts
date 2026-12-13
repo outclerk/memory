@@ -103,6 +103,14 @@ export async function capture(
     ...(input.outcome ? { outcome: input.outcome } : {}),
     extractor: context.extractor,
   });
+  const summary = extraction.summary || fallbackSummary(input.turns);
+  const [summaryVector] = await context.embedder.embed([summary]);
+  if (!summaryVector) {
+    throw new MemoryError(
+      'embedder_failed',
+      `Embedder ${context.embedder.id} returned no vector for the summary.`,
+    );
+  }
   const result = await commit(context, {
     scope,
     session,
@@ -122,7 +130,8 @@ export async function capture(
         scope,
         session,
         at: input.at ?? now,
-        summary: extraction.summary || fallbackSummary(input.turns),
+        summary,
+        embedding: summaryVector,
         shown,
         ...(input.outcome ? { outcome: input.outcome } : {}),
       }),

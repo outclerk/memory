@@ -1,8 +1,17 @@
 import type { Sql, TransactionSql } from 'postgres';
+import { assertDims } from '../../embedding/embedder.ts';
 import type { Episode } from '../../episode.ts';
 import { MemoryError } from '../../error.ts';
-import type { EpisodeQuery, ForgetTarget } from '../contract.ts';
+import type {
+  EpisodeQuery,
+  EpisodeSearch,
+  ForgetTarget,
+  ScoredEpisode,
+  StoredEpisode,
+} from '../contract.ts';
+import { efSearchFor } from './hnsw.ts';
 import { TABLES } from './schema.ts';
+import { toVectorLiteral, type VectorType } from './vector-type.ts';
 
 /** Episodes in Postgres: the write, then the reads. */
 
@@ -23,21 +32,28 @@ function toEpisode({ result, signal, ...rest }: EpisodeRow): Episode {
     : rest;
 }
 
-export function episodeWrites(tx: TransactionSql, scope: string) {
+export function episodeWrites(
+  tx: TransactionSql,
+  scope: string,
+  type: VectorType,
+) {
   return {
-    async insertEpisode(episode: Episode) {
+    async insertEpisode({ embedding, ...episode }: StoredEpisode) {
       if (episode.scope !== scope) {
         throw new MemoryError(
           'invalid_input',
           `Episode ${episode.id} is in scope "${episode.scope}", not "${scope}".`,
         );
       }
+      assertDims(embedding, type.dims);
+      const vector = tx`${toVectorLiteral(embedding)}::${tx.unsafe(type.column)}`;
       const inserted = await tx`
         insert into ${tx(TABLES.episodes)}
-          (id, scope, session, at, summary, shown, result, signal)
+          (id, scope, session, at, summary, shown, result, signal, embedding)
         values (${episode.id}, ${scope}, ${episode.session}, ${episode.at},
           ${episode.summary}, ${episode.shown as string[]},
-          ${episode.outcome?.result ?? null}, ${episode.outcome?.signal ?? null})
+          ${episode.outcome?.result ?? null}, ${episode.outcome?.signal ?? null},
+          ${vector})
         on conflict (id) do nothing
         returning id`;
       if (inserted.length === 0) {
@@ -75,6 +91,45 @@ export function episodeReads(sql: Sql) {
           ${result === undefined ? sql`` : sql`and result = ${result}`}`,
         last,
       );
+    },
+  };
+}
+
+/**
+ * Episodes closest to a vector, by their summaries' HNSW index. `type` is
+ * read on every search: a reembed can swap it while the store is open.
+ */
+export function episodeSearch(sql: Sql, type: () => VectorType) {
+  return {
+    async searchEpisodes({
+      scope,
+      embedding,
+      limit,
+      sessions,
+      exclude = [],
+    }: EpisodeSearch): Promise<ScoredEpisode[]> {
+      const { dims, column } = type();
+      assertDims(embedding, dims);
+      if (sessions?.length === 0) return [];
+      const query = sql`${toVectorLiteral(embedding)}::${sql.unsafe(column)}`;
+      const rows = await sql.begin(async (tx) => {
+        // Keep walking the index until enough rows pass the filters.
+        await tx`set local hnsw.iterative_scan = strict_order`;
+        await tx`select set_config('hnsw.ef_search', ${String(efSearchFor(limit))}, true)`;
+        return tx<(EpisodeRow & { distance: number })[]>`
+          select id, scope, session, at, summary, shown, result, signal,
+            embedding <=> ${query} as distance
+          from ${tx(TABLES.episodes)}
+          where scope = ${scope} and embedding is not null
+            ${sessions ? tx`and session = any(${sessions as string[]})` : tx``}
+            and not (id = any(${exclude as string[]}))
+          order by embedding <=> ${query}
+          limit ${limit}`;
+      });
+      return rows.map(({ distance, ...row }) => ({
+        episode: toEpisode(row),
+        similarity: 1 - distance,
+      }));
     },
   };
 }

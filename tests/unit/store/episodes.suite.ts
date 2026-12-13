@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Episode } from '../../../src/episode.ts';
-import type { Store } from '../../../src/store/contract.ts';
+import type { Store, StoredEpisode } from '../../../src/store/contract.ts';
 import type { StoreContractOptions } from './contract.suite.ts';
 
 /**
@@ -24,10 +24,17 @@ const episode = (id: string, overrides: Partial<Episode> = {}): Episode => ({
 
 export function describeEpisodeContract(
   name: string,
-  { open }: Pick<StoreContractOptions, 'open'>,
+  { dims, open }: StoreContractOptions,
 ): void {
+  /** A vector of the store's size: the given values, then zeros. */
+  const vec = (...values: number[]): number[] =>
+    Array.from({ length: dims }, (_, i) => values[i] ?? 0);
+  const stored = (e: Episode, embedding = vec(1)): StoredEpisode => ({
+    ...e,
+    embedding,
+  });
   const opened: Store[] = [];
-  const seeded = async (...episodes: Episode[]) => {
+  const seededWith = async (...episodes: StoredEpisode[]) => {
     const store = await open();
     opened.push(store);
     for (const e of episodes) {
@@ -35,6 +42,8 @@ export function describeEpisodeContract(
     }
     return store;
   };
+  const seeded = (...episodes: Episode[]) =>
+    seededWith(...episodes.map((e) => stored(e)));
 
   afterEach(async () => {
     await Promise.all(opened.splice(0).map((store) => store.close()));
@@ -54,7 +63,7 @@ export function describeEpisodeContract(
     it('refuses an episode id already taken, with conflict', async () => {
       const store = await seeded(episode('run-1'));
       const again = store.write('elsewhere', (tx) =>
-        tx.insertEpisode(episode('run-1', { scope: 'elsewhere' })),
+        tx.insertEpisode(stored(episode('run-1', { scope: 'elsewhere' }))),
       );
       await expect(again).rejects.toMatchObject({ code: 'conflict' });
     });
@@ -100,11 +109,64 @@ export function describeEpisodeContract(
     it('keeps no episode from a write whose work throws', async () => {
       const store = await seeded();
       const failed = store.write('team', async (tx) => {
-        await tx.insertEpisode(episode('run-1'));
+        await tx.insertEpisode(stored(episode('run-1')));
         throw new Error('boom');
       });
       await expect(failed).rejects.toThrow('boom');
       expect(await store.episode('run-1')).toBeUndefined();
+    });
+  });
+
+  describe(`${name}: episode search`, () => {
+    const ranked = async (
+      store: Store,
+      q: Partial<Parameters<Store['searchEpisodes']>[0]> = {},
+    ) =>
+      (
+        await store.searchEpisodes({
+          scope: 'team',
+          embedding: vec(1, 0),
+          limit: 10,
+          ...q,
+        })
+      ).map((hit) => hit.episode.id);
+
+    it('ranks a scope by meaning, closest first, without the vector', async () => {
+      const store = await seededWith(
+        stored(episode('far'), vec(0, 1)),
+        stored(episode('near'), vec(1, 0)),
+        stored(episode('mid'), vec(1, 1)),
+        stored(episode('x', { scope: 'elsewhere' }), vec(1, 0)),
+      );
+      const hits = await store.searchEpisodes({
+        scope: 'team',
+        embedding: vec(1, 0),
+        limit: 2,
+      });
+      expect(hits.map((h) => h.episode.id)).toEqual(['near', 'mid']);
+      expect(hits[0]?.similarity).toBeCloseTo(1);
+      expect(hits[0]?.episode).toEqual(episode('near'));
+    });
+
+    it('keeps to the sessions given, and leaves out the runs excluded', async () => {
+      const store = await seededWith(
+        stored(episode('a'), vec(1, 0)),
+        stored(episode('b', { session: 'thread-2' }), vec(1, 0)),
+        stored(episode('c', { session: 'thread-3' }), vec(1, 0)),
+      );
+      expect(
+        (await ranked(store, { sessions: ['thread-1', 'thread-2'] })).sort(),
+      ).toEqual(['a', 'b']);
+      expect((await ranked(store, { exclude: ['a', 'c'] })).sort()).toEqual([
+        'b',
+      ]);
+      expect(await ranked(store, { sessions: [] })).toEqual([]);
+    });
+
+    it('forgets an episode from search too', async () => {
+      const store = await seeded(episode('a'));
+      await store.forget({ session: 'thread-1' });
+      expect(await ranked(store)).toEqual([]);
     });
   });
 }

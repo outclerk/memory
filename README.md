@@ -96,6 +96,7 @@ const memory = createMemory({
 | --- | --- |
 | `capture({ scope, session, episode, operationId, turns, outcome?, shown?, previous? })` | Learns from a run: commits what is worth remembering, fixes a memory that misled it, and keeps the run as an episode. |
 | `episode(id)`, `episodes({ scope, session?, since?, result?, last? })` | The logbook: past runs, with summary, memories shown and outcome. |
+| `recallEpisodes({ scope, query, limit?, sessions?, exclude? })` | Past runs closest in meaning, by their summaries. Runs captured before 0.3.0 are never found. |
 | `save({ scope, session, operationId, text, kind, pinned? })` | Keeps one memory, word for word. |
 | `rewrite({ id, text, session, operationId })` | Replaces a memory; the old version stays in history. |
 | `pin({ id, pinned, session, operationId })` | Pins or unpins a memory, as a new version. |
@@ -103,7 +104,7 @@ const memory = createMemory({
 | `recall({ scope, query, limit?, asOf?, prefer? })` | The valid memories closest in meaning. `asOf` reads the past. |
 | `history(id)` | Every version of a memory, oldest first. |
 | `forget({ id } \| { session } \| { scope })` | Hard delete, every version. |
-| `reembed({ embedder })` | Moves to a new embedder while recall keeps working. |
+| `reembed({ embedder })` | Moves memories and episode summaries to a new embedder while recall keeps working. |
 | `migrate()`, `close()` | Create tables now; release connections. |
 
 Writes are idempotent per `operationId`: a retry makes no model calls and

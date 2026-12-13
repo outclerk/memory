@@ -17,10 +17,15 @@ export const TABLES = {
 } as const;
 
 export const EMBEDDING_INDEX = `${TABLES.memories}_embedding_idx`;
+export const EPISODE_EMBEDDING_INDEX = `${TABLES.episodes}_embedding_idx`;
 
 /** The HNSW index search uses. Rebuilt when a reembed swaps the vectors. */
 export const embeddingIndexSql = ({ opclass }: VectorType): string =>
   `create index if not exists ${EMBEDDING_INDEX} on ${TABLES.memories} using hnsw (embedding ${opclass})`;
+
+/** The same for episode summaries. Rows without a vector are left out. */
+export const episodeEmbeddingIndexSql = ({ opclass }: VectorType): string =>
+  `create index if not exists ${EPISODE_EMBEDDING_INDEX} on ${TABLES.episodes} using hnsw (embedding ${opclass}) where embedding is not null`;
 
 const partitionsSql = (): string =>
   Array.from(
@@ -106,5 +111,9 @@ create table if not exists ${episodes} (
 );
 create index if not exists ${episodes}_scope_idx on ${episodes} (scope, at);
 create index if not exists ${episodes}_session_idx on ${episodes} (session);
+-- Added in 0.3.0: the summary's vector, so runs can be found by meaning.
+-- Null for episodes written before, which are never found that way.
+alter table ${episodes} add column if not exists embedding ${column};
+${episodeEmbeddingIndexSql(type)};
 `;
 }

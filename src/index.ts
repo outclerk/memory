@@ -31,18 +31,23 @@ export {
   type Turn,
   type TurnRange,
 } from './memory.ts';
+export type { EpisodeRecallInput } from './reads/episodes.ts';
 export type { RecallInput } from './reads/recall.ts';
 export { renderMemories } from './render.ts';
 export type {
   EpisodeQuery,
+  EpisodeSearch,
   ForgetTarget,
   Invalidation,
   PendingText,
   ReembeddedVector,
+  ReembedKind,
   ReembedTarget,
+  ScoredEpisode,
   ScoredMemory,
   SearchQuery,
   Store,
+  StoredEpisode,
   StoredMemory,
   StoreReembed,
   StoreWriter,

@@ -19,7 +19,7 @@ export function createWriter(
   const operations = tx(TABLES.operations);
 
   return {
-    ...episodeWrites(tx, scope),
+    ...episodeWrites(tx, scope, type),
     async seen(operationId) {
       const rows = await tx`
         select 1 from ${operations} where operation_id = ${operationId}`;
