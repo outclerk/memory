@@ -48,6 +48,30 @@ describe('reembed', () => {
     });
   });
 
+  it('moves episodes with the memories, so runs stay findable by meaning', async () => {
+    const store = await storeWith(1);
+    await store.write('engineer', (tx) =>
+      tx.insertEpisode({
+        id: 'run-1',
+        scope: 'engineer',
+        session: 's',
+        at: new Date('2026-01-01'),
+        summary: 'Fixed the build.',
+        shown: [],
+        embedding: [1, 0],
+      }),
+    );
+
+    await reembed(store, { embedder: newEmbedder, batchSize: 1 });
+
+    const hits = await store.searchEpisodes({
+      scope: 'engineer',
+      embedding: [1, 0, 0],
+      limit: 5,
+    });
+    expect(hits.map((h) => h.episode.id)).toEqual(['run-1']);
+  });
+
   it('keeps search on the old vectors until the switch', async () => {
     const store = await storeWith(3);
     const seenDuring: number[] = [];

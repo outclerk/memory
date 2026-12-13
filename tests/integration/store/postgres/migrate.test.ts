@@ -118,6 +118,29 @@ describe('migrate', () => {
     expect(old).toMatchObject({ kind: 'fact', pinned: false });
   });
 
+  it('adds a summary vector to a 0.2.0 episodes table; its old runs are kept but never found by meaning', async () => {
+    await (await open(8)).close();
+    await inspect(async (sql) => {
+      await sql`drop index if exists outclerk_memory_episodes_embedding_idx`;
+      await sql`alter table outclerk_memory_episodes drop column embedding`;
+      await sql`
+        insert into outclerk_memory_episodes (id, scope, session, at, summary, shown)
+        values ('old-run', 'team', 's', now(), 'From 0.2.0.', '{}')`;
+    });
+
+    const store = await open(8);
+    const old = await store.episode('old-run');
+    const found = await store.searchEpisodes({
+      scope: 'team',
+      embedding: Array(8).fill(0.1),
+      limit: 5,
+    });
+    await store.close();
+
+    expect(old).toMatchObject({ summary: 'From 0.2.0.' });
+    expect(found).toEqual([]);
+  });
+
   it('refuses to start in manual mode before the schema exists', async () => {
     await expect(open(8, { migrate: 'manual' })).rejects.toMatchObject({
       code: 'schema_missing',

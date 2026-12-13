@@ -5,11 +5,13 @@ import type { Episode } from './episode.ts';
 import { MemoryError } from './error.ts';
 import type { Extractor } from './extraction/extractor.ts';
 import type { Memory } from './memory.ts';
+import { type EpisodeRecallInput, recallEpisodes } from './reads/episodes.ts';
 import { history } from './reads/history.ts';
 import { type RecallInput, recall } from './reads/recall.ts';
 import type {
   EpisodeQuery,
   ForgetTarget,
+  ScoredEpisode,
   ScoredMemory,
   Store,
 } from './store/contract.ts';
@@ -57,6 +59,8 @@ export type MemoryClient = {
   episode(id: string): Promise<Episode | undefined>;
   /** Captured runs of a scope, oldest first. */
   episodes(query: EpisodeQuery): Promise<Episode[]>;
+  /** Captured runs closest in meaning to a query, best first. */
+  recallEpisodes(input: EpisodeRecallInput): Promise<ScoredEpisode[]>;
   forget(target: ForgetTarget): Promise<number>;
   /** Moves every memory to `embedder`, then uses it for everything after. */
   reembed(options: ReembedOptions): Promise<void>;
@@ -100,6 +104,7 @@ export function createMemory(options: MemoryOptions): MemoryClient {
     history: async (id) => history(await store(), id),
     episode: async (id) => (await store()).episode(id),
     episodes: async (query) => (await store()).episodes(query),
+    recallEpisodes: async (input) => recallEpisodes(await context(), input),
     forget: async (target) => forget(await store(), target),
     reembed: async (reembedOptions) => {
       await reembed(await store(), reembedOptions);

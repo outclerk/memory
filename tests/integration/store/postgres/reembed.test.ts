@@ -85,6 +85,35 @@ describe('reembed on Postgres', () => {
     expect(await search(unit(NEW_DIMS))).toHaveLength(3);
   });
 
+  it('moves episode summaries too, and leaves a run stored without a vector alone', async () => {
+    await store.write('engineer', (tx) =>
+      tx.insertEpisode({
+        id: 'run-1',
+        scope: 'engineer',
+        session: 's',
+        at: new Date('2026-01-01'),
+        summary: 'Fixed the build.',
+        shown: [],
+        embedding: unit(OLD_DIMS),
+      }),
+    );
+    const sql = postgres(db.url, { max: 1 });
+    await sql`
+      insert into outclerk_memory_episodes (id, scope, session, at, summary, shown)
+      values ('run-0', 'engineer', 's', now(), 'From 0.2.0.', '{}')`;
+    await sql.end();
+
+    await reembed(store, { embedder: newEmbedder, batchSize: 2 });
+
+    const hits = await store.searchEpisodes({
+      scope: 'engineer',
+      embedding: unit(NEW_DIMS),
+      limit: 5,
+    });
+    expect(hits.map((h) => h.episode.id)).toEqual(['run-1']);
+    expect(await store.episode('run-0')).toBeDefined();
+  });
+
   it('re-embeds memories written during the move before switching', async () => {
     let written = false;
 

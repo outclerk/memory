@@ -5,4 +5,4 @@ import { describeEpisodeContract } from './episodes.suite.ts';
 const open = async () => createInMemoryStore({ dims: 2 });
 
 describeStoreContract('createInMemoryStore', { dims: 2, open });
-describeEpisodeContract('createInMemoryStore', { open });
+describeEpisodeContract('createInMemoryStore', { dims: 2, open });

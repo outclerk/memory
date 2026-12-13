@@ -9,6 +9,26 @@ export type ScoredMemory = {
   readonly similarity: number;
 };
 
+/** An episode with the vector of its summary. Never leaves the store. */
+export type StoredEpisode = Episode & {
+  readonly embedding: readonly number[];
+};
+
+export type ScoredEpisode = {
+  readonly episode: Episode;
+  readonly similarity: number;
+};
+
+export type EpisodeSearch = {
+  readonly scope: string;
+  readonly embedding: readonly number[];
+  readonly limit: number;
+  /** Only these sessions. Omitted: every session in the scope. */
+  readonly sessions?: readonly string[];
+  /** Episode ids to leave out, such as runs the caller already has. */
+  readonly exclude?: readonly string[];
+};
+
 export type SearchQuery = {
   readonly scope: string;
   readonly embedding: readonly number[];
@@ -47,7 +67,7 @@ export type StoreWriter = {
   insert(memory: StoredMemory): Promise<void>;
   invalidate(change: Invalidation): Promise<void>;
   /** Refuses an id already taken, in any scope, with conflict. */
-  insertEpisode(episode: Episode): Promise<void>;
+  insertEpisode(episode: StoredEpisode): Promise<void>;
 };
 
 export type ReembedTarget = {
@@ -55,9 +75,17 @@ export type ReembedTarget = {
   readonly dims: number;
 };
 
-export type PendingText = { readonly id: string; readonly text: string };
+/** What a reembed moves: memories, and the summaries of episodes. */
+export type ReembedKind = 'memory' | 'episode';
+
+export type PendingText = {
+  readonly kind: ReembedKind;
+  readonly id: string;
+  readonly text: string;
+};
 
 export type ReembeddedVector = {
+  readonly kind: ReembedKind;
   readonly id: string;
   readonly embedding: readonly number[];
 };
@@ -70,7 +98,10 @@ export type ReembeddedVector = {
 export type StoreReembed = {
   /** Starts, or resumes the same move. Refuses a different target. */
   begin(target: ReembedTarget): Promise<void>;
-  /** Memories with no new vector yet, oldest first. */
+  /**
+   * Memories, then episodes that have a vector, with no new vector yet,
+   * oldest first. An episode stored without one stays without one.
+   */
   pending(limit: number): Promise<PendingText[]>;
   fill(vectors: readonly ReembeddedVector[]): Promise<void>;
   /**
@@ -102,6 +133,8 @@ export type Store = {
   episode(id: string): Promise<Episode | undefined>;
   /** Oldest first. */
   episodes(query: EpisodeQuery): Promise<Episode[]>;
+  /** Episodes closest in meaning, best first. One without a vector is never found. */
+  searchEpisodes(query: EpisodeSearch): Promise<ScoredEpisode[]>;
   /**
    * Hard delete. A session or scope takes its episodes too. Returns how
    * many memory versions were removed.

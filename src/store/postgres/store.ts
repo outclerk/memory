@@ -6,7 +6,7 @@ import {
 } from '../../embedding/embedder.ts';
 import { MemoryError } from '../../error.ts';
 import type { ForgetTarget, Store } from '../contract.ts';
-import { episodeReads, forgetEpisodes } from './episodes.ts';
+import { episodeReads, episodeSearch, forgetEpisodes } from './episodes.ts';
 import { efSearchFor } from './hnsw.ts';
 import {
   assertSameEmbedder,
@@ -155,6 +155,7 @@ function createPostgresStore(sql: Sql, initialType: VectorType): Store {
       return rows.map(toMemory);
     },
     ...episodeReads(sql),
+    ...episodeSearch(sql, () => type),
     async forget(target) {
       ensureOpen();
       // Two statements, not one transaction: a forget run again finishes it.

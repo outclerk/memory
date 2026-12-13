@@ -204,6 +204,24 @@ describe('capture', () => {
     });
   });
 
+  it('embeds the episode summary, so the run can be found by meaning', async () => {
+    const extractor = scriptedExtractor(() => ({
+      ...nothing(),
+      summary: 'Asked to fix the build; it needs REDIS_URL.',
+    }));
+    const { store, context } = setup(extractor);
+    await capture(context, run(buildRun));
+
+    const [query] = await context.embedder.embed(['build REDIS_URL']);
+    const hits = await store.searchEpisodes({
+      scope: 'engineer',
+      embedding: query ?? [],
+      limit: 1,
+    });
+    expect(hits.map((h) => h.episode.id)).toEqual(['run-1']);
+    expect(hits[0]?.similarity).toBeGreaterThan(0.3);
+  });
+
   it('shows the extractor the outcome and the memories the run acted on', async () => {
     const extractor = scriptedExtractor(nothing);
     const { context } = setup(extractor);

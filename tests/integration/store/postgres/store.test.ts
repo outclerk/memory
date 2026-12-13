@@ -29,7 +29,7 @@ describe.each([1536, 3072])('openPostgresStore at %i dims', (dims) => {
     return store;
   };
   describeStoreContract('store contract', { dims, open });
-  describeEpisodeContract('store contract', { open });
+  describeEpisodeContract('store contract', { dims, open });
 });
 
 describe('filtered search', () => {

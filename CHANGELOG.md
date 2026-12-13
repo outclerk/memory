@@ -7,6 +7,24 @@ section is its release notes.
 
 ## [Unreleased]
 
+### Added
+
+- `recallEpisodes({ scope, query, limit?, sessions?, exclude? })`: find past
+  runs by meaning, not only by id, session or date. `capture` now embeds each
+  episode's summary, and `reembed` moves those vectors with the memories.
+  Runs captured before this release have no vector and are never found this
+  way; everything else about them is unchanged.
+- The episodes table gains an `embedding` column and an HNSW index when the
+  store opens, like earlier added columns.
+
+### Changed
+
+- `Store` gains `searchEpisodes`, and `StoreWriter.insertEpisode` takes a
+  `StoredEpisode` (an episode with its summary's vector). A custom `Store`
+  must add both.
+- `PendingText` and `ReembeddedVector` carry a `kind` (`memory` or
+  `episode`). A custom `Store` must keep it through a reembed.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added
