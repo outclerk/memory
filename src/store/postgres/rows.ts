@@ -63,6 +63,10 @@ export function toMemory(row: MemoryRow): Memory {
   };
 }
 
+/** The filter for rows of `scope`, or of every scope when there is none. */
+export const scopeWhere = (sql: Sql, scope?: string) =>
+  scope === undefined ? sql`true` : sql`scope = ${scope}`;
+
 /** The filter for versions that held at `asOf`, or hold now. */
 export const validAt = (sql: Sql, asOf?: Date) =>
   asOf === undefined

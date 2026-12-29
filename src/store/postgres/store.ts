@@ -15,7 +15,13 @@ import {
   migrate,
 } from './migrate.ts';
 import { createReembed } from './reembed.ts';
-import { type MemoryRow, memoryColumns, toMemory, validAt } from './rows.ts';
+import {
+  type MemoryRow,
+  memoryColumns,
+  scopeWhere,
+  toMemory,
+  validAt,
+} from './rows.ts';
 import { TABLES } from './schema.ts';
 import {
   toVectorLiteral,
@@ -197,7 +203,12 @@ function versionIds(sql: Sql, id: string) {
 }
 
 function forgetWhere(sql: Sql, target: ForgetTarget) {
-  if ('id' in target) return sql`id in (${versionIds(sql, target.id)})`;
-  if ('session' in target) return sql`source_session = ${target.session}`;
-  return sql`scope = ${target.scope}`;
+  const scoped = scopeWhere(sql, target.scope);
+  if ('id' in target) {
+    return sql`id in (${versionIds(sql, target.id)}) and ${scoped}`;
+  }
+  if ('session' in target) {
+    return sql`source_session = ${target.session} and ${scoped}`;
+  }
+  return scoped;
 }

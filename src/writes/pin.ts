@@ -7,6 +7,8 @@ export type PinInput = {
   readonly pinned: boolean;
   readonly session: string;
   readonly operationId: string;
+  /** When given, a memory of another scope is not_found. */
+  readonly scope?: string;
 };
 
 const UNCHANGED: CommitResult = {
@@ -23,9 +25,9 @@ const UNCHANGED: CommitResult = {
  */
 export async function pin(
   context: WriteContext,
-  { id, pinned, session, operationId }: PinInput,
+  { id, pinned, session, operationId, scope }: PinInput,
 ): Promise<CommitResult> {
-  const current = await currentVersion(context, id);
+  const current = await currentVersion(context, id, scope);
   if (current.pinned === pinned) return UNCHANGED;
   return commit(context, {
     scope: current.scope,

@@ -1,6 +1,7 @@
 import { assertDims, cosineSimilarity } from '../embedding/embedder.ts';
 import type { Episode } from '../episode.ts';
 import { MemoryError } from '../error.ts';
+import { isInScope } from '../memory.ts';
 import type {
   EpisodeQuery,
   EpisodeSearch,
@@ -98,10 +99,10 @@ export function forgottenEpisodes(
   target: ForgetTarget,
 ): Set<string> {
   if ('id' in target) return new Set();
-  const doomed = [...episodes].filter((e) =>
-    'session' in target
-      ? e.session === target.session
-      : e.scope === target.scope,
+  const doomed = [...episodes].filter(
+    (e) =>
+      isInScope(e, target.scope) &&
+      (!('session' in target) || e.session === target.session),
   );
   return new Set(doomed.map((e) => e.id));
 }

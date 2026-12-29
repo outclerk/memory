@@ -7,6 +7,27 @@ section is its release notes.
 
 ## [Unreleased]
 
+### Added
+
+- `memory.scope('user:42')`: the same memory, held to one scope, with
+  `.session('chat-7')` for writes. No call repeats the scope, and an id from
+  another scope is treated as one that does not exist. Use it for anything a
+  user or a model can name.
+- A session's `capture({ runId, turns })` takes one id for the run, in place
+  of `episode` and `operationId`.
+- `recallText({ query, limit? })`: pinned and relevant memories as one block
+  for a prompt.
+- `minSimilarity` on an `Embedder`, and on `openAICompatible.embedder`: the
+  recall cutoff that fits the model. `createMemory`'s own setting still wins.
+- `forget({ id })` and `forget({ session })` take a `scope`, as do `rewrite`,
+  `pin`, `history` and `episode`. Without it they work as before, across
+  every scope.
+
+### Changed
+
+- A custom `Store` must honor `scope` beside `id` or `session` in `forget`.
+  One that ignores it deletes that session's memories in every scope.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added

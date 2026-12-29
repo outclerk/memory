@@ -2,13 +2,10 @@ import type { Embedder } from '../embedding/embedder.ts';
 import { MemoryError } from '../error.ts';
 import type { MemorySource } from '../memory.ts';
 import type { ScoredMemory, Store } from '../store/contract.ts';
+import { similarityFloor } from './floor.ts';
+import { assertLimit } from './limit.ts';
 
 export const DEFAULT_RECALL_LIMIT = 8;
-/**
- * Below this, a memory is unrelated. Measured 2026-12-11 with bge-m3:
- * related questions scored 0.55 to 0.72, unrelated ones 0.42 at best.
- */
-export const DEFAULT_MIN_SIMILARITY = 0.5;
 /** How much a preferred source counts for, in similarity points. */
 const PREFER_BOOST = 0.05;
 /** Candidates fetched per result, so reranking has room to work. */
@@ -44,12 +41,7 @@ export async function recall(
     prefer = 'direct',
   }: RecallInput,
 ): Promise<ScoredMemory[]> {
-  if (!Number.isInteger(limit) || limit < 1) {
-    throw new MemoryError(
-      'invalid_input',
-      `limit must be a positive whole number, got ${limit}.`,
-    );
-  }
+  assertLimit(limit);
   if (query.trim() === '') return [];
   const [embedding] = await context.embedder.embed([query]);
   if (!embedding) {
@@ -64,7 +56,7 @@ export async function recall(
     limit: limit * OVERSAMPLE,
     ...(asOf ? { asOf } : {}),
   });
-  const floor = context.minSimilarity ?? DEFAULT_MIN_SIMILARITY;
+  const floor = similarityFloor(context);
   const rank = (hit: ScoredMemory) =>
     hit.similarity + (hit.memory.source.by === prefer ? PREFER_BOOST : 0);
   return candidates

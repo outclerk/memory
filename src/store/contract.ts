@@ -44,9 +44,14 @@ export type Invalidation = {
   readonly by: string;
 };
 
+/**
+ * What to delete. An id or a session with a `scope` takes only what is in
+ * that scope, and a store must honor it: without it, a session's name is
+ * matched in every scope.
+ */
 export type ForgetTarget =
-  | { readonly id: string }
-  | { readonly session: string }
+  | { readonly id: string; readonly scope?: string }
+  | { readonly session: string; readonly scope?: string }
   | { readonly scope: string };
 
 export type EpisodeQuery = {
