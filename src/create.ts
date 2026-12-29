@@ -5,9 +5,15 @@ import type { Episode } from './episode.ts';
 import { MemoryError } from './error.ts';
 import type { Extractor } from './extraction/extractor.ts';
 import type { Memory } from './memory.ts';
-import { type EpisodeRecallInput, recallEpisodes } from './reads/episodes.ts';
+import {
+  type EpisodeRecallInput,
+  episode,
+  recallEpisodes,
+} from './reads/episodes.ts';
 import { history } from './reads/history.ts';
 import { type RecallInput, recall } from './reads/recall.ts';
+import { type RecallTextInput, recallText } from './reads/text.ts';
+import { type ScopedMemory, scopedMemory } from './scoped.ts';
 import type {
   EpisodeQuery,
   ForgetTarget,
@@ -40,12 +46,19 @@ export type MemoryOptions = {
   readonly duplicateSimilarity?: number;
   /** Characters of pinned text a scope may hold. Default 2,000. */
   readonly pinnedBudgetChars?: number;
+  /** The recall cutoff. Default: the embedder's own, or 0.5. */
   readonly minSimilarity?: number;
   readonly maxTurns?: number;
   readonly knownLimit?: number;
 };
 
+/**
+ * Every call, across every scope. An id or session is taken at its word, so
+ * use `scope` for anything a user or a model can name.
+ */
 export type MemoryClient = {
+  /** The same memory, held to one scope. */
+  scope(scope: string): ScopedMemory;
   capture(input: CaptureInput): Promise<CaptureResult>;
   save(input: SaveInput): Promise<CommitResult>;
   rewrite(input: RewriteInput): Promise<CommitResult>;
@@ -54,9 +67,11 @@ export type MemoryClient = {
   /** A scope's pinned memories, for every prompt. Oldest first. */
   pinned(scope: string): Promise<Memory[]>;
   recall(input: RecallInput): Promise<ScoredMemory[]>;
-  history(id: string): Promise<Memory[]>;
+  /** Pinned and relevant memories, ready for a prompt. Empty when none. */
+  recallText(input: RecallTextInput): Promise<string>;
+  history(id: string, scope?: string): Promise<Memory[]>;
   /** One captured run, with its latest outcome. */
-  episode(id: string): Promise<Episode | undefined>;
+  episode(id: string, scope?: string): Promise<Episode | undefined>;
   /** Captured runs of a scope, oldest first. */
   episodes(query: EpisodeQuery): Promise<Episode[]>;
   /** Captured runs closest in meaning to a query, best first. */
@@ -88,7 +103,8 @@ export function createMemory(options: MemoryOptions): MemoryClient {
   };
   const context = async () => ({ ...options, store: await store(), embedder });
 
-  return {
+  const client: MemoryClient = {
+    scope: (scope) => scopedMemory(client, scope),
     capture: async (input) => {
       const { extractor } = options;
       if (!extractor) {
@@ -101,8 +117,9 @@ export function createMemory(options: MemoryOptions): MemoryClient {
     pin: async (input) => pin(await context(), input),
     pinned: async (scope) => (await store()).pinned(scope),
     recall: async (input) => recall(await context(), input),
-    history: async (id) => history(await store(), id),
-    episode: async (id) => (await store()).episode(id),
+    recallText: async (input) => recallText(await context(), input),
+    history: async (id, scope) => history(await store(), id, scope),
+    episode: async (id, scope) => episode(await store(), id, scope),
     episodes: async (query) => (await store()).episodes(query),
     recallEpisodes: async (input) => recallEpisodes(await context(), input),
     forget: async (target) => forget(await store(), target),
@@ -127,6 +144,7 @@ export function createMemory(options: MemoryOptions): MemoryClient {
       if (current) await (await current).close();
     },
   };
+  return client;
 }
 
 function open(options: MemoryOptions, embedder: Embedder): Promise<Store> {

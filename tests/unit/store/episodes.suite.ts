@@ -106,6 +106,16 @@ export function describeEpisodeContract(
       expect(await store.episodes({ scope: 'team' })).toEqual([]);
     });
 
+    it('forgets a session in one scope, leaving its name in others', async () => {
+      const store = await seeded(
+        episode('a'),
+        episode('x', { scope: 'elsewhere' }),
+      );
+      await store.forget({ session: 'thread-1', scope: 'team' });
+      expect(await store.episode('a')).toBeUndefined();
+      expect(await store.episode('x')).toBeDefined();
+    });
+
     it('keeps no episode from a write whose work throws', async () => {
       const store = await seeded();
       const failed = store.write('team', async (tx) => {

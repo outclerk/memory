@@ -1,6 +1,6 @@
 import { assertDims, cosineSimilarity } from '../embedding/embedder.ts';
 import { MemoryError } from '../error.ts';
-import { isValidAt, type Memory, versionChain } from '../memory.ts';
+import { isInScope, isValidAt, type Memory, versionChain } from '../memory.ts';
 import type { ForgetTarget, Store, StoredMemory } from './contract.ts';
 import {
   forgottenEpisodes,
@@ -125,11 +125,13 @@ function forgetIds(
   memories: ReadonlyMap<string, StoredMemory>,
   target: ForgetTarget,
 ): string[] {
-  if ('id' in target) return versionChain(memories, target.id).map((m) => m.id);
-  const all = [...memories.values()];
-  const matches =
-    'session' in target
-      ? all.filter((m) => m.source.session === target.session)
-      : all.filter((m) => m.scope === target.scope);
-  return matches.map((m) => m.id);
+  const all =
+    'id' in target ? versionChain(memories, target.id) : [...memories.values()];
+  return all
+    .filter(
+      (m) =>
+        isInScope(m, target.scope) &&
+        (!('session' in target) || m.source.session === target.session),
+    )
+    .map((m) => m.id);
 }

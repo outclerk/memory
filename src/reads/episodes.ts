@@ -1,6 +1,10 @@
+import type { Episode } from '../episode.ts';
 import { MemoryError } from '../error.ts';
-import type { ScoredEpisode } from '../store/contract.ts';
-import { DEFAULT_MIN_SIMILARITY, type ReadContext } from './recall.ts';
+import { isInScope } from '../memory.ts';
+import type { ScoredEpisode, Store } from '../store/contract.ts';
+import { similarityFloor } from './floor.ts';
+import { assertLimit } from './limit.ts';
+import type { ReadContext } from './recall.ts';
 
 export const DEFAULT_EPISODE_LIMIT = 3;
 
@@ -13,6 +17,16 @@ export type EpisodeRecallInput = {
   /** Runs to leave out, such as the ones already in the caller's context. */
   readonly exclude?: readonly string[];
 };
+
+/** The run `id`. With `scope`, a run of another scope is not found. */
+export async function episode(
+  store: Store,
+  id: string,
+  scope?: string,
+): Promise<Episode | undefined> {
+  const found = await store.episode(id);
+  return found && isInScope(found, scope) ? found : undefined;
+}
 
 /**
  * Past runs closest in meaning to `query`, best first, found by their
@@ -28,12 +42,7 @@ export async function recallEpisodes(
     exclude,
   }: EpisodeRecallInput,
 ): Promise<ScoredEpisode[]> {
-  if (!Number.isInteger(limit) || limit < 1) {
-    throw new MemoryError(
-      'invalid_input',
-      `limit must be a positive whole number, got ${limit}.`,
-    );
-  }
+  assertLimit(limit);
   if (query.trim() === '') return [];
   const [embedding] = await context.embedder.embed([query]);
   if (!embedding) {
@@ -49,6 +58,6 @@ export async function recallEpisodes(
     ...(sessions ? { sessions } : {}),
     ...(exclude ? { exclude } : {}),
   });
-  const floor = context.minSimilarity ?? DEFAULT_MIN_SIMILARITY;
+  const floor = similarityFloor(context);
   return hits.filter((hit) => hit.similarity >= floor);
 }

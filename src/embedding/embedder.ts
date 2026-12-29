@@ -4,6 +4,11 @@ export type Embedder = {
   /** Names the model, so stored vectors can be tied to the model that made them. */
   readonly id: string;
   readonly dims?: number;
+  /**
+   * Below this similarity, this model's results are unrelated. Used by recall
+   * unless `createMemory` sets its own. Default 0.5.
+   */
+  readonly minSimilarity?: number;
   embed(texts: readonly string[]): Promise<number[][]>;
 };
 

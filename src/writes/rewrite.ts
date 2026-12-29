@@ -1,5 +1,5 @@
 import { MemoryError } from '../error.ts';
-import type { Memory } from '../memory.ts';
+import { isInScope, type Memory } from '../memory.ts';
 import {
   assertNonEmpty,
   type CommitResult,
@@ -13,6 +13,8 @@ export type RewriteInput = {
   readonly text: string;
   readonly session: string;
   readonly operationId: string;
+  /** When given, a memory of another scope is not_found. */
+  readonly scope?: string;
 };
 
 /**
@@ -21,9 +23,9 @@ export type RewriteInput = {
  */
 export async function rewrite(
   context: WriteContext,
-  { id, text, session, operationId }: RewriteInput,
+  { id, text, session, operationId, scope }: RewriteInput,
 ): Promise<CommitResult> {
-  const current = await currentVersion(context, id);
+  const current = await currentVersion(context, id, scope);
   return commit(context, {
     scope: current.scope,
     session,
@@ -34,13 +36,16 @@ export async function rewrite(
   });
 }
 
-/** The memory `id`, or not_found. */
+/** The memory `id`, or not_found. The same error when `scope` is not its own. */
 export async function currentVersion(
   { store }: WriteContext,
   id: string,
+  scope?: string,
 ): Promise<Memory> {
   assertNonEmpty({ id });
   const current = await store.get(id);
-  if (!current) throw new MemoryError('not_found', `No memory ${id}.`);
+  if (!current || !isInScope(current, scope)) {
+    throw new MemoryError('not_found', `No memory ${id}.`);
+  }
   return current;
 }

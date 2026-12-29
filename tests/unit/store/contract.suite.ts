@@ -239,6 +239,17 @@ export function describeStoreContract(
       ['an id, with all its versions', { id: 'v2' }, ['s2', 'x']],
       ['a session', { session: 'sess-2' }, ['v1', 'v2', 'x']],
       ['a scope', { scope: 'team' }, ['x']],
+      ['an id in its scope', { id: 'v2', scope: 'team' }, ['s2', 'x']],
+      [
+        'an id in another scope, taking nothing',
+        { id: 'v2', scope: 'elsewhere' },
+        ['s2', 'v1', 'v2', 'x'],
+      ],
+      [
+        'a session in one scope',
+        { session: 'sess-1', scope: 'team' },
+        ['s2', 'x'],
+      ],
     ])('forgets by %s', async (_, target, left) => {
       const store = await seeded(
         stored('v1'),

@@ -53,6 +53,14 @@ export type Memory = {
   readonly supersedes?: string;
 };
 
+/** Whether something belongs to `scope`. Without `scope`: always. */
+export function isInScope(
+  item: { readonly scope: string },
+  scope?: string,
+): boolean {
+  return scope === undefined || item.scope === scope;
+}
+
 /** Whether a version held at `asOf`. Without `asOf`: whether it holds now. */
 export function isValidAt(memory: Memory, asOf?: Date): boolean {
   if (asOf === undefined) return memory.invalidAt === undefined;

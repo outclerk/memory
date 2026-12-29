@@ -33,7 +33,9 @@ export {
 } from './memory.ts';
 export type { EpisodeRecallInput } from './reads/episodes.ts';
 export type { RecallInput } from './reads/recall.ts';
+export type { RecallTextInput } from './reads/text.ts';
 export { renderMemories } from './render.ts';
+export type { RunInput, ScopedMemory, SessionMemory } from './scoped.ts';
 export type {
   EpisodeQuery,
   EpisodeSearch,

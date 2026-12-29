@@ -17,6 +17,8 @@ export type OpenAICompatibleEmbedderOptions = ClientOptions & {
   readonly model: string;
   /** The model's vector size. Omitted: known models, else probed on open. */
   readonly dims?: number;
+  /** The recall cutoff that fits the model. See `Embedder`. */
+  readonly minSimilarity?: number;
 };
 
 const responseSchema = z.object({
@@ -31,6 +33,7 @@ export function openAICompatibleEmbedder(
 ): Embedder {
   const client = createClient(options);
   const dims = options.dims ?? KNOWN_DIMS[options.model];
+  const { minSimilarity } = options;
 
   const request = async (input: readonly string[]): Promise<number[][]> => {
     const body = await client.post(
@@ -54,6 +57,7 @@ export function openAICompatibleEmbedder(
   return {
     id: `${client.provider}:${options.model}`,
     ...(dims === undefined ? {} : { dims }),
+    ...(minSimilarity === undefined ? {} : { minSimilarity }),
     async embed(texts) {
       const vectors: number[][] = [];
       for (let start = 0; start < texts.length; start += BATCH_SIZE) {

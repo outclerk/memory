@@ -10,6 +10,7 @@ import type {
   StoredEpisode,
 } from '../contract.ts';
 import { efSearchFor } from './hnsw.ts';
+import { scopeWhere } from './rows.ts';
 import { TABLES } from './schema.ts';
 import { toVectorLiteral, type VectorType } from './vector-type.ts';
 
@@ -137,9 +138,10 @@ export function episodeSearch(sql: Sql, type: () => VectorType) {
 /** Deletes the episodes a forget takes. A single memory id takes none. */
 export async function forgetEpisodes(sql: Sql, target: ForgetTarget) {
   if ('id' in target) return;
+  const scoped = scopeWhere(sql, target.scope);
   const where =
     'session' in target
-      ? sql`session = ${target.session}`
-      : sql`scope = ${target.scope}`;
+      ? sql`session = ${target.session} and ${scoped}`
+      : scoped;
   await sql`delete from ${sql(TABLES.episodes)} where ${where}`;
 }

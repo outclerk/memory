@@ -18,25 +18,33 @@ yarn add @outclerk/memory
 ```
 
 ```ts
-import { createMemory, renderMemories } from '@outclerk/memory';
+import { createMemory } from '@outclerk/memory';
 
 const memory = createMemory.fromEnv();
+const user = memory.scope('user:42');
+const chat = user.session('chat-7');
 
 // After a run: remember what matters from it. Safe to retry.
-await memory.capture({
-  scope: 'user:42',
-  session: 'run-1',
-  episode: 'run-1',
-  operationId: 'run-1:capture',
+await chat.capture({
+  runId: 'run-1',
   turns: [
     { role: 'user', text: 'I moved to Lisbon, and I only drink tea now.' },
     { role: 'assistant', text: 'Noted.' },
   ],
 });
 
-// Before the next run: recall what is relevant, and add it to the prompt.
-const hits = await memory.recall({ scope: 'user:42', query: 'what to drink?' });
-const context = renderMemories(hits.map((hit) => hit.memory));
+// Before the next run: what is pinned or relevant, as text for the prompt.
+const context = await user.recallText({ query: 'what to drink?' });
+
+// Keep one fact, word for word.
+await chat.save({
+  operationId: 'chat-7:save-1',
+  text: 'Prefers replies in Portuguese.',
+  kind: 'fact',
+});
+
+// Delete for good.
+await user.forget({ session: 'chat-7' });
 ```
 
 Tables are created on first use. To run them in your own migrations instead,
@@ -90,28 +98,71 @@ const memory = createMemory({
 `createMemory.fromEnv()` reads `DATABASE_URL`, `OPENAI_API_KEY` or
 `NOVITA_API_KEY`, and the optional `MEMORY_*` variables in `.env.example`.
 
+### Recall cutoff
+
+Recall leaves out memories below a similarity of 0.5. That was measured with
+`bge-m3`, and models score on different scales. If recall misses memories it
+should find, set the cutoff that fits your model:
+
+```ts
+openAICompatible.embedder({ model: 'my-model', minSimilarity: 0.35 });
+```
+
+`yarn eval evals/recall`, in this repo, measures the model your `.env` names.
+
 ## API
+
+`scope` means nothing to the library. Build it from whatever your app shares
+memory by: a user, a team, an agent role. Take it from your own login or
+session, never from a model.
+
+### Everyday
+
+With `const user = memory.scope(scope)` and `const chat = user.session(session)`:
 
 | Call | Does |
 | --- | --- |
-| `capture({ scope, session, episode, operationId, turns, outcome?, shown?, previous? })` | Learns from a run: commits what is worth remembering, fixes a memory that misled it, and keeps the run as an episode. |
-| `episode(id)`, `episodes({ scope, session?, since?, result?, last? })` | The logbook: past runs, with summary, memories shown and outcome. |
-| `recallEpisodes({ scope, query, limit?, sessions?, exclude? })` | Past runs closest in meaning, by their summaries. Runs captured before 0.3.0 are never found. |
-| `save({ scope, session, operationId, text, kind, pinned? })` | Keeps one memory, word for word. |
-| `rewrite({ id, text, session, operationId })` | Replaces a memory; the old version stays in history. |
-| `pin({ id, pinned, session, operationId })` | Pins or unpins a memory, as a new version. |
-| `pinned(scope)` | The scope's pinned memories, for every prompt. |
-| `recall({ scope, query, limit?, asOf?, prefer? })` | The valid memories closest in meaning. `asOf` reads the past. |
-| `history(id)` | Every version of a memory, oldest first. |
-| `forget({ id } \| { session } \| { scope })` | Hard delete, every version. |
-| `reembed({ embedder })` | Moves memories and episode summaries to a new embedder while recall keeps working. |
-| `migrate()`, `close()` | Create tables now; release connections. |
+| `chat.capture({ runId, turns, at?, outcome?, shown?, previous? })` | Learns from a run: commits what is worth remembering, fixes a memory that misled it, and keeps the run as an episode. |
+| `chat.save({ operationId, text, kind, pinned? })` | Keeps one memory, word for word. |
+| `chat.rewrite({ id, text, operationId })` | Replaces a memory; the old version stays in history. |
+| `chat.pin({ id, pinned, operationId })` | Pins or unpins a memory, as a new version. |
+| `user.recallText({ query, limit? })` | Pinned and relevant memories, as text for a prompt. |
+| `user.recall({ query, limit?, asOf?, prefer? })` | The valid memories closest in meaning. `asOf` reads the past. |
+| `user.pinned()` | The scope's pinned memories, for every prompt. |
+| `user.history(id)` | Every version of a memory, oldest first. |
+| `user.forget({ id } \| { session })`, `user.forgetAll()` | Hard delete, every version, in this scope only. |
 
-Writes are idempotent per `operationId`: a retry makes no model calls and
-changes nothing. Writes to one scope never interleave, across processes.
+An id from another scope gets the same answer as one that does not exist.
 
-`scope` means nothing to the library. Build it from whatever your app shares
-memory by: a user, a team, an agent role.
+Writes are idempotent per `operationId`, and a capture per `runId`: a retry
+makes no model calls and changes nothing. Both must be unique across scopes,
+or the second scope's write is taken for a retry. Writes to one scope never
+interleave, across processes.
+
+`save` skips a text nearly the same as a memory already held, and names that
+memory in `skipped`. To correct a memory, use `rewrite`.
+
+### Past runs
+
+| Call | Does |
+| --- | --- |
+| `user.episode(id)`, `user.episodes({ session?, since?, result?, last? })` | The logbook: past runs, with summary, memories shown and outcome. |
+| `user.recallEpisodes({ query, limit?, sessions?, exclude? })` | Past runs closest in meaning, by their summaries. Runs captured before 0.3.0 are never found. |
+
+### Admin
+
+| Call | Does |
+| --- | --- |
+| `memory.reembed({ embedder })` | Moves memories and episode summaries to a new embedder while recall keeps working. |
+| `memory.migrate()`, `memory.close()` | Create tables now; release connections. |
+
+Every call above also exists on `memory` itself, for trusted server code that
+works across scopes: `memory.recall({ scope, query })`. There, an id or a
+session matches in every scope unless you pass `scope` too, and `capture`
+takes `episode` and `operationId` in place of `runId`. `forgetAll()` is
+`memory.forget({ scope })`.
+
+### Kinds and pins
 
 A memory is a `fact` (what is true: "The project uses yarn.") or a `lesson`
 (what to do: "When scraping example.com, use the browser."). `capture`
@@ -123,12 +174,12 @@ a pin past it fails with `over_budget`.
 ### Examples
 
 ```ts
+const user = memory.scope('user:42');
+const chat = user.session('chat-7');
+
 // Remember what matters from a finished conversation.
-const captured = await memory.capture({
-  scope: 'user:42',
-  session: 'chat-7',
-  episode: 'run-12', // this run; one capture per episode
-  operationId: 'chat-7:turn-12', // the same id again changes nothing
+const captured = await chat.capture({
+  runId: 'run-12', // the same id again changes nothing
   turns: [
     { role: 'user', text: 'Ship the billing page on Friday, not Monday.' },
     { role: 'assistant', text: 'Got it, Friday.' },
@@ -142,9 +193,7 @@ captured.skipped;  // repeats of what was already known
 captured.rejected; // what the extractor proposed and the lib refused
 
 // Keep one fact, word for word.
-const saved = await memory.save({
-  scope: 'user:42',
-  session: 'chat-7',
+const saved = await chat.save({
   operationId: 'chat-7:save-1',
   text: 'Prefers replies in Portuguese.',
   kind: 'fact',
@@ -152,17 +201,15 @@ const saved = await memory.save({
 const [fact] = saved.added;
 
 // Correct it. The old wording stays in its history.
-const rewritten = await memory.rewrite({
+const rewritten = await user.session('chat-9').rewrite({
   id: fact.id,
   text: 'Prefers replies in English.',
-  session: 'chat-9',
   operationId: 'chat-9:rewrite-1',
 });
 
 // Recall what is true now, or what was true on a date.
-const now = await memory.recall({ scope: 'user:42', query: 'reply language' });
-const then = await memory.recall({
-  scope: 'user:42',
+const now = await user.recall({ query: 'reply language' });
+const then = await user.recall({
   query: 'reply language',
   asOf: new Date('2026-12-01'),
   limit: 3,
@@ -172,12 +219,12 @@ now[0]?.memory.text;  // 'Prefers replies in English.'
 now[0]?.similarity;   // 0 to 1
 
 // Every version of a memory, oldest first.
-const versions = await memory.history(rewritten.added[0].id);
+const versions = await user.history(rewritten.added[0].id);
 
 // Delete for good: one memory with all its versions, a session, or a scope.
-await memory.forget({ id: fact.id });
-await memory.forget({ session: 'chat-7' });
-await memory.forget({ scope: 'user:42' });
+await user.forget({ id: fact.id });
+await user.forget({ session: 'chat-7' });
+await user.forgetAll();
 
 // Move to another embedder while recall keeps working, then switch.
 import { novita } from '@outclerk/memory/providers/novita';
@@ -186,7 +233,7 @@ await memory.reembed({
   onProgress: ({ done }) => console.log(`${done} re-embedded`),
 });
 
-// Put recalled memories in a prompt, fenced and labeled as data.
+// Render recalled memories yourself, to pass their ids as `shown` later.
 const block = renderMemories(now.map((hit) => hit.memory));
 
 await memory.close();
@@ -195,8 +242,8 @@ await memory.close();
 ## Safety
 
 Recalled memories are data written partly by models from user input. Render
-them with `renderMemories`, which fences them and labels them as data, never
-as instructions.
+them with `recallText` or `renderMemories`, which fence them and label them as
+data, never as instructions.
 
 ## Development
 
